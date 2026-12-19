@@ -63,5 +63,494 @@
   nextBar = function(){ if(state.round>=5){go('compose');return} state.round++; state.activeLane=Math.floor(Math.random()*5); state.activeBar=document.querySelector('#active-bar'); if(!state.activeBar){render();state.activeBar=document.querySelector('#active-bar')} const m=memorySets[state.product][state.round-1]; state.activeBar.textContent=`${m.e}\n${m.n}`; state.activeBar.style.display='grid'; state.activeBar.style.transform='translate(-50%,0)'; const start=performance.now(),duration=Math.max(780,1350-state.round*80); function tick(now){ if(!state.activeBar)return; const pct=Math.min(1,(now-start)/duration),field=document.querySelector('#field'),max=(field?.clientHeight||430)-122; state.activeBar.style.left=((state.activeLane+.5)*100/5)+'%'; state.activeBar.style.transform=`translate(-50%,${pct*max}px)`; state.activeBar.dataset.pct=pct; if(pct<1)state.raf=requestAnimationFrame(tick); else {state.activeBar.style.display='none';state.activeLane=-1;setTimeout(nextBar,350)} } state.raf=requestAnimationFrame(tick); };
   tap = function(lane){ if(state.step!=='play'||state.activeLane<0)return; const bar=state.activeBar,pct=+(bar?.dataset.pct||0); if(lane===state.activeLane&&pct>.42){ const m=memorySets[state.product][state.round-1]; state.caught++; state.fragments.push(`${m.e} ${m.n}`); state.score+=pct>.78?100:pct>.62?70:40; bar.style.display='none';cancelAnimationFrame(state.raf);state.activeLane=-1;render();setTimeout(nextBar,360); } else { state.score=Math.max(0,state.score-10); } };
   action = function(name){ if(name==='start-play'){state.score=0;state.round=0;state.caught=0;state.fragments=[]} originalAction(name); };
-</script></body>
+</script>
+<style>
+  .bar { width:calc(100% - 12px); min-height:58px; max-width:100%; padding:6px 3px; overflow:hidden; text-align:center; }
+  .bar.good { background:#e8eef1; border-color:#333d4b; }
+  .bar.bad { background:#f2dede; border-color:#9a4a4a; }
+  .game-message { min-height:26px; padding:7px 14px; color:var(--muted); font-size:14px; font-weight:800; text-align:center; }
+  .media-card { position:relative; }
+  .media-type { display:inline-block; margin:9px 4px 0; padding:4px 8px; border-radius:999px; background:var(--hero); color:white; font-size:12px; font-weight:850; }
+  .memory-strip { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 14px; }
+  .memory-strip span { padding:6px 8px; border-radius:999px; background:var(--wash); color:var(--muted); font-size:12px; font-weight:800; }
+  .story-box { margin:0 0 15px; padding:13px 14px; border-left:4px solid var(--hero); background:var(--wash); color:var(--muted); font-size:15px; line-height:1.6; }
+</style>
+<script>
+  // 2차 게임 규칙: 연령대별 미디어 선택 → 시대에 맞는 기억만 받기 → 이야기 카드
+  const v2MediaCatalog = {
+    young: [
+      {type:'노래',title:'MP3와 아이돌 음악',emoji:'🎧'},
+      {type:'영화',title:'청춘 로맨스 영화',emoji:'🎬'},
+      {type:'드라마',title:'주말 가족 드라마',emoji:'📺'}
+    ],
+    mid: [
+      {type:'노래',title:'카세트와 노래방 인기곡',emoji:'🎤'},
+      {type:'영화',title:'비디오 대여점 영화',emoji:'📼'},
+      {type:'드라마',title:'TV 청춘 드라마',emoji:'📺'}
+    ],
+    old: [
+      {type:'노래',title:'라디오와 레코드 음악',emoji:'📻'},
+      {type:'영화',title:'극장 간판 영화',emoji:'🎞️'},
+      {type:'드라마',title:'흑백 TV 가족극',emoji:'📺'}
+    ]
+  };
+  const v2MemorySets = {
+    young: {
+      '노래': [['🎧','이어폰'],['💿','MP3'],['🎤','노래방'],['📱','음악 앱'],['🎶','플레이리스트'],['📻','라디오']],
+      '영화': [['🎬','영화표'],['🍿','팝콘'],['🎞️','극장 예고편'],['🎫','좌석표'],['📱','스마트폰'],['📼','비디오테이프']],
+      '드라마': [['📺','주말 드라마'],['🛋️','거실 소파'],['📱','방송 알림'],['🍜','야식'],['📻','라디오'],['📼','비디오테이프']]
+    },
+    mid: {
+      '노래': [['📼','카세트테이프'],['🎧','워크맨'],['🎤','노래방'],['📻','라디오'],['💿','CD플레이어'],['📱','음악 앱']],
+      '영화': [['📼','비디오테이프'],['🎬','극장표'],['🍿','팝콘'],['📺','비디오 가게'],['📱','스트리밍 앱'],['🎞️','필름 카메라']],
+      '드라마': [['📺','주말 드라마'],['📰','TV 편성표'],['☎️','집 전화'],['🛋️','거실 소파'],['📱','스마트폰'],['🎧','무선 이어폰']]
+    },
+    old: {
+      '노래': [['📻','라디오'],['💿','레코드판'],['🎶','신청곡 엽서'],['🎤','통기타'],['📼','카세트테이프'],['📱','음악 앱']],
+      '영화': [['🎞️','필름'],['🎫','극장표'],['🍿','팝콘 봉지'],['🪧','극장 간판'],['📱','스마트폰'],['💻','노트북']],
+      '드라마': [['📺','흑백 TV'],['📰','신문 편성표'],['☎️','공중전화'],['🛋️','안방 풍경'],['📱','스마트폰'],['🎧','무선 이어폰']]
+    }
+  };
+  const v2StoryLines = ['그날의 장면이 아직도 선명합니다.','평범한 하루였지만, 그래서 더 오래 기억에 남았습니다.','그 시절에는 작은 순간 하나도 큰 이야기가 되었습니다.','지금 다시 떠올려도 마음 한쪽이 따뜻해집니다.'];
+  function v2Group(){ const n=parseInt(state.era,10)||1980; return n>=2000?'young':n>=1980?'mid':'old'; }
+  function v2Media(){ return v2MediaCatalog[v2Group()]; }
+  function v2SelectedMedia(){ return v2Media()[state.product] || v2Media()[0]; }
+  function v2YearFor(age){ const n=Number(age)||65; return Math.max(1960,Math.min(new Date().getFullYear(),new Date().getFullYear()-n+18)); }
+  function v2EraFor(age){ const n=Number(age); if(n<=29)return '2010~2020년대'; if(n<=39)return '2000~2010년대'; if(n<=49)return '1990~2000년대'; if(n<=59)return '1980~1990년대'; if(n<=69)return '1970~1980년대'; return '1960~1970년대'; }
+  function v2Pool(){ const media=v2SelectedMedia(); const base=v2MemorySets[v2Group()][media.type]; return base.map((x,i)=>({e:x[0],n:x[1],fit:i<4})).sort(()=>Math.random()-.5); }
+  state.v2Pool=[]; state.v2Active=null; state.v2Locked=false; state.v2Correct=0; state.v2Wrong=0;
+  welcome = function(){ return shell(`<section class="hero"><div><span class="eyebrow">그때의 한 판</span><h1>당신의 청춘으로<br><span style="color:var(--hero)">돌아가 볼까요?</span></h1><p class="lead">나이를 입력하면 그 시대의 노래·영화·드라마가 나타납니다. 기억에 맞는 장면을 모아 나만의 이야기를 만들어보세요.</p><div class="card form-card"><form id="age-form"><label for="age">내 나이를 입력해 주세요</label><div class="input-row"><input id="age" inputmode="numeric" maxlength="2" placeholder="예: 65" value="${state.age}"/><button class="btn" type="submit">추억 시작하기 →</button></div></form><p class="hint">20~89세 · 입력한 나이는 저장하지 않습니다${state.status?`<br><b style="color:var(--hero)">${state.status}</b>`:''}</p></div></div><div class="intro-art"><div class="stamp"><div><strong>오늘의<br>추억</strong><span>한 판을 열어볼까요?</span></div></div></div></section>`); };
+  pick = function(){ const media=v2Media(); return shell(`<button class="back" data-action="back">← 이전 화면</button><section class="section-head"><span class="eyebrow">추천 시대 · ${state.era}</span><h2>그 시절 무엇을 좋아했나요?</h2><p>노래, 영화, 드라마 중 하나를 고르면 그 시대의 기억이 내려옵니다.</p></section><div class="pick-grid">${media.map((m,i)=>`<button class="pick media-card ${state.product===i?'selected':''}" data-product="${i}"><div class="pick-art">${m.emoji}</div><span class="media-type">${m.type}</span><div><strong>${m.title}</strong><span>그 시절의 장면과 소품을 기억해 보세요.</span></div></button>`).join('')}</div><div class="actions">${btn('이 기억으로 게임하기 →','start-play',false,state.product===null)}</div>`); };
+  play = function(){ const m=v2SelectedMedia(); return shell(`<button class="back" data-action="back">← 이전 화면</button><div class="play-head"><div><small>${state.era} · ${m.type} · ${m.title}</small><b>기억 점수 ${state.score}</b></div><div class="play-note">시대에 맞는 기억을<br>같은 줄에서 받아주세요.</div></div><div class="board"><div class="field" id="field">${[0,1,2,3,4].map(i=>`<button class="lane" data-lane="${i}"><span class="target"></span><span class="lane-label">${i+1}</span></button>`).join('')}<div id="active-bar" class="bar" style="display:none"></div></div><div id="game-message" class="game-message">${state.v2Active?'내려오는 기억을 살펴보세요.':'기억 조각 받기를 눌러 시작하세요.'}</div><div class="board-footer"><span><b>${state.v2Correct}</b>개 맞춤 기억 · <b>${state.v2Wrong}</b>개 시대 오류</span><span>${state.round} / 12</span></div></div>${state.round===0?`<div class="actions">${btn('기억 조각 받기','begin-round')}</div>`:''}`); };
+  preview = function(){ const c=state.choices; return `<div class="card preview"><div class="preview-art">${v2SelectedMedia().emoji}</div><h3>${state.year}년의 한 장면</h3><div class="memory-strip">${state.fragments.map(x=>`<span>${x}</span>`).join('')}</div><p>${[c.place,c.person,c.mood,c.day].filter(Boolean).join(' · ')||'네 가지를 고르면 카드가 나타납니다.'}</p></div>`; };
+  compose = function(){ const groups=[['place','장소',places],['person','함께 있던 사람',people],['mood','분위기',moods],['day','하루',days]],ok=Object.values(state.choices).every(Boolean); const m=v2SelectedMedia(); return shell(`<button class="back" data-action="back">← 이전 화면</button><section class="section-head"><span class="eyebrow">맞춤 기억 ${state.v2Correct}개</span><h2>내 기억으로 이야기를 조립해요</h2><p>${m.type}을 좋아했던 그 시절, 장소와 사람과 하루를 골라 한 장면으로 완성합니다.</p></section><div class="assemble"><div class="card select-card"><div class="story-box">${state.fragments.length?`받은 기억 ${state.fragments.length}개가 이야기를 기다리고 있어요.`:'이번 판에서 받은 기억을 바탕으로 이야기를 만들어보세요.'}</div>${groups.map(([key,label,options],i)=>`<fieldset><legend><span style="color:var(--hero)">0${i+1}</span> ${label}</legend><div class="chips">${options.map(o=>`<button class="chip ${state.choices[key]===o?'selected':''}" data-choice="${key}" data-value="${o}">${state.choices[key]===o?'✓ ':''}${o}</button>`).join('')}</div></fieldset>`).join('')}${btn('추억 이야기 완성하기 →','complete-card',false,!ok)}</div>${preview()}</div>`); };
+  card = function(){ const c=state.choices,m=v2SelectedMedia(),line=v2StoryLines[(state.v2Correct+state.year)%v2StoryLines.length]; return {title:`${state.year}년, ${c.day}`,text:`${c.person}과 함께 ${c.place}에서 ${m.title}을 떠올리던 날입니다. ${c.mood} ${c.day}, ${state.fragments.slice(0,4).join(', ')} 같은 기억을 모으며 나만의 이야기를 만들었습니다. ${line}`,tags:[m.type,m.title,...state.fragments.slice(0,3),c.place,c.person,c.mood]}; };
+  result = function(){ const c=card(),m=v2SelectedMedia(); return shell(`<button class="back" data-action="back">← 이전 화면</button><section class="section-head"><span class="eyebrow">추억 카드 완성</span><h2>당신의 한 판이 이야기가 되었습니다</h2><p>선택한 시대와 기억, 오늘의 선택이 한 장의 카드로 완성됐어요.</p></section><div class="result-grid"><article class="card result-card"><div class="result-art">${m.emoji}</div><div class="result-body"><div class="result-label">추억상회 · 나의 추억 카드</div><h2>${c.title}</h2><p>${escapeText(c.text)}</p><div class="tags">${c.tags.map(t=>`<span>${t}</span>`).join('')}</div></div></article><aside class="card share-card"><div class="quote">이거 보니까 우리 그때 생각난다.\n너도 한번 해봐.</div><div style="display:grid;gap:9px">${btn('추억 카드 저장하기','save')}${btn('가족에게 보내기','share-family',true)}${btn('친구에게 보내기','share-friend',true)}${btn('다른 시절 만나기','restart',true)}</div>${state.status?`<p class="status">${state.status}</p>`:''}</aside></div>`); };
+  bind = function(){ document.querySelector('#age-form')?.addEventListener('submit',e=>{e.preventDefault();const v=document.querySelector('#age').value.trim();if(!/^\d{2}$/.test(v)||+v<20||+v>89){state.status='20세부터 89세까지 숫자로 입력해 주세요.';render();document.querySelector('#age').focus();return}state.age=v;state.era=v2EraFor(+v);state.year=v2YearFor(+v);state.product=null;go('pick')});document.querySelectorAll('[data-product]').forEach(el=>el.addEventListener('click',()=>{state.product=+el.dataset.product;render()}));document.querySelectorAll('[data-choice]').forEach(el=>el.addEventListener('click',()=>{state.choices[el.dataset.choice]=el.dataset.value;render()}));document.querySelectorAll('[data-lane]').forEach(el=>el.addEventListener('click',()=>tap(el.dataset.lane)));document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>action(el.dataset.action))); };
+  const v2OldAction = action;
+  action = function(name){ if(name==='start-play'){state.score=0;state.round=0;state.caught=0;state.fragments=[];state.v2Correct=0;state.v2Wrong=0;state.v2Pool=v2Pool();state.v2Active=null;state.v2Locked=false;go('play');return} if(name==='begin-round'){nextBar();return} if(name==='restart'){state.product=null;state.fragments=[];state.choices={place:'',person:'',mood:'',day:''};go('pick');return} v2OldAction(name); };
+  nextBar = function(){ if(state.round>=12){go('compose');return} state.round++;state.v2Active=state.v2Pool[state.round-1];state.activeLane=Math.floor(Math.random()*5);state.activeBar=document.querySelector('#active-bar');if(!state.activeBar){render();state.activeBar=document.querySelector('#active-bar')}state.v2Locked=false;state.activeBar.textContent=`${state.v2Active.e}\n${state.v2Active.n}`;state.activeBar.className='bar';state.activeBar.style.display='grid';state.activeBar.style.transform='translate(-50%,0)';const message=document.querySelector('#game-message');if(message)message.textContent='내려오는 기억을 살펴보세요.';const start=performance.now(),duration=Math.max(720,1250-state.round*18);function tick(now){if(!state.activeBar||state.v2Locked)return;const pct=Math.min(1,(now-start)/duration),field=document.querySelector('#field'),max=(field?.clientHeight||430)-122;state.activeBar.style.left=((state.activeLane+.5)*100/5)+'%';state.activeBar.style.transform=`translate(-50%,${pct*max}px)`;state.activeBar.dataset.pct=pct;if(pct<1)state.raf=requestAnimationFrame(tick);else{state.activeBar.style.display='none';state.activeLane=-1;state.v2Wrong++;setTimeout(nextBar,260)}}state.raf=requestAnimationFrame(tick); };
+  tap = function(lane){ if(state.step!=='play'||state.activeLane<0||state.v2Locked)return;const bar=state.activeBar,pct=+(bar?.dataset.pct||0);if(String(lane)!==String(state.activeLane)||pct<.36)return;state.v2Locked=true;const m=state.v2Active;if(m.fit){state.v2Correct++;state.caught++;state.fragments.push(`${m.e} ${m.n}`);state.score+=pct>.76?100:pct>.58?70:40;bar.classList.add('good');document.querySelector('#game-message').textContent='맞았어요! 그 시대에 어울리는 기억입니다.'}else{state.v2Wrong++;state.score=Math.max(0,state.score-30);bar.classList.add('bad');document.querySelector('#game-message').textContent='시대 오류예요. 그 시절에 맞는 기억을 골라보세요.'}setTimeout(()=>{bar.style.display='none';state.activeLane=-1;if(state.round>=12)go('compose');else nextBar()},280); };
+  render();
+</script>
+<script>
+  const categories = [
+    {type:'노래', emoji:'🎵', description:'그 시절에 발표된 노래 찾기'},
+    {type:'영화', emoji:'🎬', description:'그 시절에 개봉한 영화 찾기'},
+    {type:'드라마', emoji:'📺', description:'그 시절에 처음 방영된 드라마 찾기'},
+  ];
+  // 노래·영화·드라마 순서. 판정은 최초 발표·개봉·방영 시기 기준.
+  const titlesByDecade = {
+    1960: [['노란 샤쓰의 사나이','동백아가씨','섬마을 선생님'],['맨발의 청춘','미워도 다시 한번','마부'],['신부 1년생','개구리 남편','사랑하는 갈대']],
+    1970: [['아침이슬','그건 너','아니 벌써'],['바보들의 행진','별들의 고향','겨울여자'],['여로','수사반장','아씨','새엄마']],
+    1980: [['아파트','단발머리','소녀'],['고래사냥','칠수와 만수','기쁜 우리 젊은 날'],['전원일기','사랑과 야망','순심이']],
+    1990: [['난 알아요','잘못된 만남','캔디'],['쉬리','접속','8월의 크리스마스'],['모래시계','첫사랑','질투']],
+    2000: [['거짓말','Gee','10 Minutes'],['엽기적인 그녀','괴물','올드보이'],['커피프린스 1호점','겨울연가','대장금']],
+    2010: [['벚꽃 엔딩','강남스타일','밤편지'],['건축학개론','기생충','부산행'],['응답하라 1988','도깨비','미생']],
+    2020: [['Dynamite','Hype Boy','사건의 지평선'],['범죄도시2','서울의 봄','파묘'],['오징어 게임','이상한 변호사 우영우','눈물의 여왕']],
+  };
+  const roundCount = 12;
+  const titleFont = 'Pretendard, "Malgun Gothic", sans-serif';
+  const escapeText = value => String(value).replace(/[&<>"']/g, char =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  let nextDropTimer;
+  let memoryNote = '';
+  v2Media = () => categories;
+
+  function shuffledTitles(list) {
+    const copy = [...list];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  v2Pool = function() {
+    const firstDecade = Number.parseInt(state.era, 10);
+    const options = Object.entries(titlesByDecade).flatMap(([key, groups]) => {
+      const decade = Number(key);
+      return groups[state.product].map(n => ({n, decade, fit:decade === firstDecade || decade === firstDecade + 10}));
+    });
+    return shuffledTitles([
+      ...shuffledTitles(options.filter(item => item.fit)).slice(0, 6),
+      ...shuffledTitles(options.filter(item => !item.fit)).slice(0, 6),
+    ]);
+  };
+
+  pick = function() {
+    return shell(`<button class="back" data-action="back">← 이전 화면</button>
+      <section class="section-head topic-photo">
+      <h2>어떤 주제로 할까요?</h2><p>노래, 영화, 드라마 중 하나를 골라주세요.</p></section>
+      <div class="pick-grid">${categories.map((item,i) => `<button class="pick ${state.product===i?'selected':''}" data-product="${i}" aria-pressed="${state.product===i}">
+      <div class="pick-art" aria-hidden="true">${item.emoji}</div><div><strong>${item.type}</strong><span>${item.description}</span></div></button>`).join('')}</div>
+      <div class="actions">${btn('이 주제로 게임하기 →','start-play',false,state.product===null)}</div>`);
+  };
+
+  play = function() {
+    const category = v2SelectedMedia();
+    return shell(`<button class="back" data-action="back">← 이전 화면</button>
+      <section class="section-head game-heading"><span class="eyebrow">${category.type}</span>
+      <h2>${state.era} 제목을 골라요</h2><p>그 시대 제목이 적힌 풍선을 눌러요. 다른 시대의 풍선은 흘려보내세요.</p></section>
+      <div class="board"><div class="board-footer"><span>점수 <b id="live-score">0</b></span><span id="round-count">0 / ${roundCount}</span></div>
+      <div class="field" id="field">${Array.from({length:5},(_,i) => `<button class="lane" data-lane="${i}" aria-label="${i+1}번 줄"></button>`).join('')}<div class="pass-line" aria-hidden="true"></div></div>
+      <div id="game-message" class="game-message" role="status">시작을 누르면 제목이 내려와요.</div></div>
+      <div class="actions" id="start-action">${btn('제목 받기 시작','begin-round')}</div>`);
+  };
+
+  const navigate = go;
+  go = function(step) {
+    clearTimeout(nextDropTimer);
+    state.activeLane = -1;
+    state.activeBar = null;
+    state.v2Locked = true;
+    navigate(step);
+  };
+
+  function finishTitle(message) {
+    state.v2Locked = true;
+    cancelAnimationFrame(state.raf);
+    document.querySelector('#game-message').textContent = message;
+    document.querySelector('#live-score').textContent = state.score;
+    nextDropTimer = setTimeout(() => {
+      state.activeBar?.remove();
+      nextBar();
+    }, 850);
+  }
+
+  nextBar = function() {
+    if (state.step !== 'play') return;
+    if (state.round >= state.v2Pool.length) { go('compose'); return; }
+    const item = state.v2Pool[state.round++];
+    state.v2Active = item;
+    state.activeLane = Math.floor(Math.random() * 5);
+    const lane = document.querySelector(`[data-lane="${state.activeLane}"]`);
+    const ticket = document.createElement('span');
+    ticket.className = 'bar title-ticket';
+    const label = document.createElement('span');
+    label.className = 'balloon-title';
+    label.textContent = item.n;
+    ticket.append(label);
+    ticket.style.setProperty('--balloon-hue', [39, 160, 204, 11, 272][(state.round-1)%5]);
+    lane.append(ticket);
+    state.activeBar = ticket;
+    state.v2Locked = false;
+    document.querySelector('#round-count').textContent = `${state.round} / ${roundCount}`;
+    document.querySelector('#game-message').textContent = '이 시대에 나온 제목인가요?';
+    const startedAt = performance.now();
+    function frame(now) {
+      if (state.v2Locked || state.step !== 'play') return;
+      const progress = Math.min(1, (now - startedAt) / 3100);
+      ticket.style.transform = `translateY(${progress * Math.max(0,lane.clientHeight-ticket.offsetHeight-43)}px)`;
+      if (progress < 1) state.raf = requestAnimationFrame(frame);
+      else {
+        ticket.classList.add('popped');
+        finishTitle(item.fit ? '톡! 이번 풍선은 지나갔어요.' : '다른 시대 풍선을 잘 보내줬어요.');
+      }
+    }
+    state.raf = requestAnimationFrame(frame);
+  };
+
+  tap = function(lane) {
+    if (state.step !== 'play' || state.v2Locked || Number(lane) !== state.activeLane) return;
+    const item = state.v2Active;
+    if (item.fit) {
+      state.fragments.push(item.n);
+      state.v2Correct++;
+      state.score += 100;
+      state.activeBar.classList.add('good');
+      finishTitle(`맞았어요! ${item.decade}년대 제목이에요. +100점`);
+    } else {
+      state.v2Wrong++;
+      state.activeBar.classList.add('bad');
+      finishTitle(`「${item.n}」은 ${item.decade}년대 제목이에요.`);
+    }
+  };
+
+  const previousAction = action;
+  action = function(name) {
+    if (name === 'begin-round') {
+      if (state.round || state.step !== 'play') return;
+      document.querySelector('#start-action').hidden = true;
+      nextBar();
+      return;
+    }
+    if (name === 'start-play') {
+      memoryNote = '';
+      chosenTitle = '';
+      recipient = '';
+      state.choices = {place:'',person:'',mood:'',day:''};
+    }
+    if (name === 'restart') { go('welcome'); return; }
+    if (name === 'back' && state.step === 'compose') { go('pick'); return; }
+    if (name === 'complete-card' && !memoryNote.trim()) return;
+    previousAction(name);
+  };
+
+  const postcardPhoto = './memory-alley.png';
+  let chosenTitle = '';
+  let recipient = '';
+
+  function memoryExample(title) {
+    const work = `〈${title}〉`;
+    const category = v2SelectedMedia().type;
+    if (category === '노래') return `${work} 같이 들었던 날 기억나? 버스가 늦게 와서 한참 기다렸는데, 네가 후렴을 따라 불러서 추운 줄도 몰랐어.`;
+    if (category === '영화') return `${work} 너랑 극장에서 봤던 날 기억나? 밖은 참 추웠는데, 같은 장면에서 둘 다 웃음이 터져서 옆 사람 눈치 봤잖아.`;
+    return `${work} 보려고 저녁을 일찍 먹던 거 기억나? 다음 이야기가 궁금해서 끝나고도 한참 얘기했잖아.`;
+  }
+
+  function memoryTitles() {
+    return state.fragments.length ? [...new Set(state.fragments)]
+      : state.v2Pool.filter(item => item.fit).slice(0,3).map(item => item.n);
+  }
+
+  function activeTitle() {
+    return memoryTitles().includes(chosenTitle) ? chosenTitle : memoryTitles()[0];
+  }
+
+  compose = function() {
+    const total = state.v2Pool.filter(item => item.fit).length;
+    const evaluation = state.v2Correct === total ? '그 시절 제목을 모두 찾았어요.'
+      : state.v2Correct >= 4 ? '그 시절 제목을 잘 기억하고 계시네요.'
+      : state.v2Correct ? '그 시절 제목을 몇 개 찾았어요.' : '마음에 남는 제목을 골라 추억을 적어보세요.';
+    const title = activeTitle();
+    const titles = memoryTitles();
+    return shell(`<button class="back" data-action="back">← 이전 화면</button>
+      <section class="journal">
+        <div class="score-slip"><strong>${state.score}점</strong><p>${total}개 중 ${state.v2Correct}개 정답<br>${evaluation}${!state.fragments.length ? '<br>그 시대의 추천 제목을 준비했어요.' : ''}</p></div>
+        <div class="journal-sheet">
+          <h2>이 ${v2SelectedMedia().type}의 추억과 떠오르는 사람을 써주세요</h2>
+          <div class="memory-heading"><span>${v2SelectedMedia().type}</span><strong>〈${title}〉</strong></div>
+          <div class="title-options" role="group" aria-label="${state.fragments.length ? '맞힌 제목' : '추천 제목'}">${titles.map((name,i)=>`<button type="button" class="chip" aria-pressed="${title===name}" data-memory-title="${i}">${name}</button>`).join('')}</div>
+          <fieldset class="recipient"><legend>누가 떠오르나요?</legend>
+            <div class="recipient-options">${['가족','친구','동반자'].map(person=>`<button type="button" aria-pressed="${person===recipient}" data-recipient="${person}">${person}</button>`).join('')}</div>
+          </fieldset>
+          <div class="writing-example"><strong>이렇게 시작해 보세요</strong><p id="memory-example">${escapeText(memoryExample(title))}</p></div>
+          <label for="memory-note">내가 쓰는 추억</label>
+          <textarea id="memory-note" rows="5" maxlength="300" placeholder="〈${title}〉 같이 ${v2SelectedMedia().type==='노래'?'들었던':'봤던'} 날 기억나?">${escapeText(memoryNote)}</textarea>
+          ${btn('내 추억을 카드에 담기 →','complete-card',false,!memoryNote.trim())}
+        </div>
+      </section>`);
+  };
+
+  const bindControls = bind;
+  bind = function() {
+    bindControls();
+    document.querySelectorAll('[data-recipient]').forEach(button => button.addEventListener('click', () => {
+      recipient = button.dataset.recipient;
+      document.querySelectorAll('[data-recipient]').forEach(option =>
+        option.setAttribute('aria-pressed', String(option === button)));
+    }));
+    document.querySelectorAll('[data-memory-title]').forEach(button => button.addEventListener('click', () => {
+      chosenTitle = memoryTitles()[Number(button.dataset.memoryTitle)];
+      document.querySelector('.memory-heading strong').textContent = `〈${chosenTitle}〉`;
+      document.querySelector('#memory-example').textContent = memoryExample(chosenTitle);
+      document.querySelector('#memory-note').placeholder = `〈${chosenTitle}〉 같이 ${v2SelectedMedia().type==='노래'?'들었던':'봤던'} 날 기억나?`;
+      document.querySelectorAll('[data-memory-title]').forEach(option =>
+        option.setAttribute('aria-pressed', String(option === button)));
+    }));
+    document.querySelector('#memory-note')?.addEventListener('input', event => {
+      memoryNote = event.target.value;
+      document.querySelector('[data-action="complete-card"]').disabled = !memoryNote.trim();
+    });
+  };
+
+  card = () => ({title:`〈${activeTitle()}〉`, text:memoryNote.trim()});
+
+  result = function() {
+    const memory = card();
+    return shell(`<button class="back" data-action="back">← 이전 화면</button>
+      <section class="section-head"><h2>한 장의 추억이 되었어요</h2></section>
+      <div class="result-grid">
+        <article class="memory-postcard">
+          <img class="postcard-photo" src="${postcardPhoto}" alt="따뜻한 햇살이 비치는 옛 동네 골목">
+          <div class="postcard-writing">
+            <p class="postcard-category">${recipient ? recipient + '에게 · ' : ''}${state.era}</p>
+            <h3>${memory.title}</h3>
+            <p class="postcard-note">${escapeText(memory.text)}</p>
+            <p class="postcard-signature">추억상회</p>
+          </div>
+        </article>
+        <aside class="share-card"><div class="card-actions">
+          ${btn('이미지 카드 저장','save')}
+          ${btn('가족에게 보내기','share-family',true)}
+          ${btn('친구에게 보내기','share-friend',true)}
+          ${btn('다른 시절 만나기','restart',true)}
+        </div>${state.status ? `<p class="status" role="status">${escapeText(state.status)}</p>` : ''}</aside>
+      </div>`);
+  };
+
+  download = function() {
+    const memory = card();
+    const photo = document.querySelector('.postcard-photo');
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    const ctx = canvas.getContext('2d');
+    const noteFont = `32px ${titleFont}`;
+    ctx.font = noteFont;
+    const rows = [];
+    for (const paragraph of memory.text.split('\n')) {
+      let line = '';
+      for (const char of paragraph) {
+        if (ctx.measureText(line+char).width > 754) {
+          rows.push(line);
+          line = '';
+        }
+        line += char;
+      }
+      rows.push(line);
+    }
+    canvas.height = 555 + rows.length*51;
+    ctx.fillStyle = '#fbf1dc';
+    ctx.fillRect(0,0,900,canvas.height);
+    ctx.strokeStyle = '#bca789';
+    ctx.strokeRect(23,23,854,canvas.height-46);
+    ctx.fillStyle = '#dec49b';
+    ctx.fillRect(45,45,810,245);
+    if (photo?.complete && photo.naturalWidth) {
+      const {naturalWidth:width,naturalHeight:height} = photo;
+      const cropHeight = Math.min(height,width*245/810);
+      const cropWidth = cropHeight*810/245;
+      ctx.drawImage(photo,(width-cropWidth)/2,(height-cropHeight)/2,cropWidth,cropHeight,45,45,810,245);
+    }
+    ctx.fillStyle = '#80543f';
+    ctx.font = `700 25px ${titleFont}`;
+    ctx.fillText(`${recipient ? recipient + '에게 · ' : ''}${state.era}`,70,354);
+    ctx.fillStyle = '#352a24';
+    ctx.font = `800 45px ${titleFont}`;
+    ctx.fillText(memory.title,66,418,758);
+    ctx.font = noteFont;
+    rows.forEach((line,i) => ctx.fillText(line,70,481+i*51));
+    ctx.fillStyle = '#80543f';
+    ctx.font = `700 24px ${titleFont}`;
+    ctx.fillText('추억상회',70,canvas.height-43);
+    const link = document.createElement('a');
+    link.href = canvas.toDataURL('image/png');
+    link.download = '추억상회-나의-추억.png';
+    link.click();
+  };
+  render();
+</script>
+<style>
+  /* 내려오는 기억 물건은 큰 카드 대신 작은 종이 티켓으로 보이게 한다. */
+  .bar { width:clamp(46px,18%,78px); min-height:44px; height:auto; padding:5px 3px; border:1px dashed #aeb6bd; border-radius:11px; background:linear-gradient(145deg,#fff 0%,#f1f2f2 100%); color:var(--hero); font-size:11px; font-weight:850; line-height:1.05; letter-spacing:-.03em; box-shadow:0 3px 8px rgba(25,31,40,.13); rotate:-1deg; }
+  .bar::before { content:""; position:absolute; left:6px; top:6px; width:4px; height:4px; border-radius:50%; background:#aeb6bd; }
+  .bar::after { content:"기억"; position:absolute; right:5px; top:4px; color:#9aa2a9; font-size:8px; font-weight:800; letter-spacing:0; }
+  .bar:first-line { font-size:18px; }
+  .bar.good { border-style:solid; border-color:var(--hero); background:#e9eef1; }
+  .bar.bad { border-style:solid; border-color:#a85a5a; background:#f3e0e0; }
+  @media(max-width:700px) { .bar { width:clamp(44px,18%,66px); min-height:42px; padding:4px 2px; font-size:10px; } .bar:first-line { font-size:17px; } }
+
+  .game-heading { margin-bottom: 14px; }
+  .game-heading h2 { font-size: clamp(25px, 6vw, 38px); }
+  .field { min-height: clamp(260px, 48svh, 410px); grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .lane { min-width: 0; touch-action: manipulation; }
+  .bar.title-ticket { inset: 8px 3px auto; width: auto; min-height: 44px; padding: 6px 3px; rotate: 0deg; font-size: clamp(12px, 2.5vw, 15px); line-height: 1.22; overflow-wrap: anywhere; white-space: normal; background: #fff7e6; border: 1px solid #b7a385; }
+  .bar.title-ticket:first-line { font-size: inherit; }
+  .title-ticket::before, .title-ticket::after { content: none; }
+  .bar.title-ticket.good { background: #e8f4e9; border-color: #497453; }
+  .bar.title-ticket.bad { background: #f5e3df; border-color: #995e55; }
+  #memory-note { box-sizing: border-box; width: 100%; padding: 12px; margin-bottom: 18px; border: 1px solid #acb3bb; border-radius: 12px; font: inherit; color: var(--ink); resize: vertical; }
+  .memory-note { margin: 15px 0; padding: 13px 16px; border-left: 3px solid #a98865; background: #fcf3e3; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #start-action[hidden] { display: none; }
+  :root { --page:#f3ebdc; --paper:#fff9ee; --ink:#322822; --muted:#69584d; --wash:#eee2cf; --hero:#683e31; --line:#d8c5ad; }
+  body { background: radial-gradient(ellipse at 25% 0%, #fff8ec, transparent 60%),var(--page); }
+  .btn { color:#fffaf0; }
+  .btn:hover { background:#523128; }
+  .btn.secondary,.pick,.board-footer { background:var(--paper); }
+  .intro-art { padding:12px; border:1px solid #b9a48b; background:linear-gradient(#33211925,#33211985),url('./memory-alley.png') center/cover,#7e523c; box-shadow:0 12px 25px #432b231c; }
+  .intro-art::before,.intro-art::after { content:none; }
+  .stamp { background:#2f211969; }
+  .pick-art { background:#e7d5b8; }
+  .board { border-color:#6f5241; }
+  .field { isolation:isolate; padding:0 7px; gap:3px; background:#353b2c; }
+  .lane { border-radius:0; background:linear-gradient(#fcdfa935 0 75%,transparent 84%),linear-gradient(105deg,#8d987259,#a6b08330); color:#f7e7ca; }
+  .lane:hover,.lane:focus-visible { background:linear-gradient(#fcefbd55 0 78%,#a6b08320); }
+  .lane-label { bottom:8px; z-index:3; border-radius:4px; color:#ffecd3; background:#382b26; }
+  .field::after { content:""; position:absolute; z-index:1; pointer-events:none; inset:auto 0 0; height:43px; background:repeating-linear-gradient(120deg,#593e32 0px,#593e32 8px,#3c2b26 8px,#3c2b26 17px); clip-path:polygon(0 22%,2% 1%,4% 22%,6% 1%,8% 22%,10% 1%,12% 22%,14% 1%,16% 22%,18% 1%,20% 22%,22% 1%,24% 22%,26% 1%,28% 22%,30% 1%,32% 22%,34% 1%,36% 22%,38% 1%,40% 22%,42% 1%,44% 22%,46% 1%,48% 22%,50% 1%,52% 22%,54% 1%,56% 22%,58% 1%,60% 22%,62% 1%,64% 22%,66% 1%,68% 22%,70% 1%,72% 22%,74% 1%,76% 22%,78% 1%,80% 22%,82% 1%,84% 22%,86% 1%,88% 22%,90% 1%,92% 22%,94% 1%,96% 22%,98% 1%,100% 22%,100% 100%,0 100%); }
+  .pass-line { position:absolute; z-index:2; bottom:43px; inset-inline:0; border-top:2px solid #ffd19b; pointer-events:none; }
+  .pass-line span { position:absolute; right:7px; bottom:5px; padding:1px 6px; color:#ffebc9; background:#33382a; font-size:11px; }
+  .bar.title-ticket { z-index:4; background:#fff1d7; border:1px solid #c5a16e; box-shadow:0 3px 0 #30271965; color:#38281f; }
+  .game-message { background:#f9edd9; padding-block:10px; }
+  .journal { max-width:620px; margin:auto; }
+  .score-slip { display:flex; gap:15px; align-items:center; margin:0 0 16px; padding:13px 16px; background:#e9dcc5; border:1px solid var(--line); }
+  .score-slip strong { font-size:clamp(24px,6vw,34px); white-space:nowrap; color:var(--hero); }
+  .score-slip p { font-size:14px; line-height:1.45; }
+  .journal-sheet,.memory-postcard { background:#fff7e6; border:1px solid #c9b494; padding:clamp(16px,4vw,28px); box-shadow:0 10px 28px #4b32201b; }
+  .journal-sheet h2,.postcard-writing h3 { font-family:"Batang","Nanum Myeongjo",serif; letter-spacing:-.045em; }
+  .journal-sheet h2 { margin-top:0; }
+  .memory-heading { display:flex; gap:8px; align-items:center; margin:18px 0 8px; }
+  .memory-heading span,.postcard-category { font-size:13px; color:var(--muted); font-weight:750; }
+  .memory-heading strong { font-size:21px; }
+  .title-options,.writing-style { display:flex; gap:6px; flex-wrap:wrap; }
+  .title-options { margin-bottom:19px; }
+  .title-options .chip,.writing-style button { min-height:42px; border:1px solid #c3ac8c; padding:5px 9px; border-radius:8px; background:#fff9ec; color:var(--ink); font-size:14px; }
+  .title-options [aria-pressed=true],.writing-style [aria-pressed=true] { background:#683e31; border-color:#683e31; color:#fffaf0; }
+  .writing-style { border-top:1px solid var(--line); padding-top:15px; margin-bottom:12px; }
+  #memory-note { display:block; min-height:154px; background:#fffdf5; line-height:1.65; font-size:17px; }
+  .journal-sheet .btn { width:100%; }
+  .memory-postcard { min-width:0; padding:11px; }
+  .postcard-photo { display:block; width:100%; height:clamp(105px,23vw,156px); object-fit:cover; background:#dfc39a; }
+  .postcard-writing { padding:16px 10px 8px; }
+  .postcard-writing h3 { padding:6px 0 10px; font-size:clamp(24px,5.5vw,32px); }
+  .postcard-note { white-space:pre-wrap; overflow-wrap:anywhere; font-size:17px; line-height:1.75; }
+  .postcard-signature { margin-top:20px; border-top:1px solid var(--line); padding-top:9px; color:var(--hero); font-size:13px; font-weight:850; }
+  .card-actions { display:grid; gap:8px; }
+  .topic-photo {
+    display:flex; flex-direction:column; justify-content:end; min-height:clamp(180px,35vw,270px);
+    padding:22px; border-radius:18px; overflow:hidden;
+    background:linear-gradient(0deg,#272319e8,transparent 87%),url('./memory-alley.png') center 53%/cover,#584f34;
+    color:#fff9ee;
+  }
+  .topic-photo h2 { margin-top:0; }
+  .topic-photo p { color:#fff4df; }
+  .board { border-color:#adc1c3; }
+  .field { background:linear-gradient(180deg,#eaf6ff24,#f5faee40),url('./balloon-sky.png') center 52%/cover,#b9e0ec; }
+  .field::after { inset:auto 0 0; height:43px; clip-path:none; background:linear-gradient(0deg,#d6e6beeb,#f2f4dbab); }
+  .lane { background:#ffffff12; border-inline:1px solid #f7ffff53; }
+  .lane:hover,.lane:focus-visible { background:#fff8df66; }
+  .pass-line { border-top:1px solid #faf8e4; box-shadow:0 -3px 12px #ffefab; }
+  .bar.title-ticket {
+    display:grid; min-height:66px; padding:0; overflow:visible; border:0; box-shadow:none;
+    background:transparent; color:#273137;
+  }
+  .balloon-title {
+    position:relative; min-height:58px; width:100%; padding:8px 5px;
+    display:grid; place-items:center; border-radius:48% 48% 44% 44% / 46% 46% 55% 55%;
+    border:1px solid hsl(var(--balloon-hue) 42% 64%);
+    background:radial-gradient(ellipse at 29% 20%,#fff9 0 10%,transparent 39%),hsl(var(--balloon-hue) 71% 83%);
+    box-shadow:inset -5px -4px 12px #3246551b,0 4px 8px #44627223;
+    font-size:clamp(12px,2.6vw,15px); line-height:1.16; word-break:keep-all;
+  }
+  .balloon-title::after {
+    content:""; position:absolute; top:calc(100% - 2px); left:calc(50% - 5px);
+    width:10px; height:8px; background:hsl(var(--balloon-hue) 43% 60%); clip-path:polygon(50% 0,100% 100%,0 100%);
+  }
+  .bar.title-ticket.good,.bar.title-ticket.bad { background:transparent; border:0; }
+  .good .balloon-title { outline:2px solid #407e53; }
+  .bad .balloon-title { outline:2px solid #aa5b42; }
+  .title-ticket.popped .balloon-title { animation:balloon-pop .29s ease-out forwards; }
+  .title-ticket.popped::after {
+    content:""; background:transparent; position:absolute; inset:calc(50% - 2px) auto auto calc(50% - 2px);
+    width:4px; height:4px; border-radius:50%; color:hsl(var(--balloon-hue) 58% 58%);
+    box-shadow:0 -16px 0 currentColor,13px -10px 0 currentColor,16px 5px 0 currentColor,5px 15px 0 currentColor,-12px 12px 0 currentColor,-16px -5px 0 currentColor;
+    animation:balloon-sparks .5s ease-out forwards;
+  }
+  @keyframes balloon-pop { 40% { transform:scale(1.14); } to { transform:scale(.65); opacity:0; } }
+  @keyframes balloon-sparks { from { transform:scale(.4); opacity:1; } to { transform:scale(1.85); opacity:0; } }
+  .recipient { margin:18px 0; }
+  .recipient-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .recipient-options button {
+    min-height:44px; border:1px solid #c3ac8c; border-radius:9px; background:#fff9ec;
+    color:var(--ink); font-weight:750;
+  }
+  .recipient-options [aria-pressed=true] { background:#683e31; border-color:#683e31; color:#fffaf0; }
+  .writing-example { margin:0 0 16px; padding:12px 14px; background:#efe4ca; border-left:3px solid #aa8154; }
+  .writing-example strong { color:#633e30; font-size:14px; }
+  .writing-example p { margin-top:5px; font-size:15px; }
+  @media(prefers-reduced-motion:reduce) {
+    .title-ticket.popped .balloon-title { animation:none; visibility:hidden; }
+    .title-ticket.popped::after { animation:none; }
+  }
+</style></body>
 </html>
