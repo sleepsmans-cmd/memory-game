@@ -24,7 +24,7 @@
 <script>
   const products=[{name:'문방구 한 봉지',copy:'학교 앞에서 친구들과 나눠 먹던 어린 시절',emoji:'🍬'},{name:'오락실 한 판',copy:'친구들과 함께 웃고 경쟁하던 청춘',emoji:'🕹️'},{name:'손편지 한 장',copy:'누군가에게 전하고 싶었던 마음',emoji:'✉️'}];
   const places=['학교 앞 문방구','동네 오락실','시장 골목','친구의 집','라디오가 있던 거실'],people=['친구','가족','선생님','좋아하던 사람','나 자신'],moods=['따뜻하고 편안한','신나고 즐거운','조용하고 그리운','설레고 두근거린'],days=['방과 후의 오후','비가 오던 토요일','첫 월급을 받던 날','명절 전날의 저녁','아무 일도 없던 평범한 날'];
-  const state={step:'welcome',age:'',era:'',year:1985,product:null,score:0,round:0,caught:0,activeLane:-1,activeBar:null,raf:0,choices:{place:'',person:'',mood:'',day:''},status:''},app=document.querySelector('#app');
+  const state={step:'welcome',age:'',era:'',year:1985,product:null,score:0,round:0,caught:0,activeLane:-1,activeBar:null,raf:0,choices:{place:'',person:'',mood:'',day:''},status:'',surveySubmitted:false},app=document.querySelector('#app');
   const labels={welcome:'추억의 시작',pick:'추억 선택',play:'그때의 한 판',compose:'추억 조립',result:'저장과 공유'};
   function eraFor(age){const decade=Math.max(1950,1980-Math.floor((age-50)/10)*10);return `${decade}~${decade+10}년대`}function yearFor(age){return Math.max(1955,Math.min(1999,new Date().getFullYear()-age+18))}function go(step){cancelAnimationFrame(state.raf);state.step=step;state.status='';render();window.scrollTo({top:0,behavior:'smooth'})}function btn(label,action,secondary=false,disabled=false){return `<button class="btn ${secondary?'secondary':''}" data-action="${action}" ${disabled?'disabled':''}>${label}</button>`}
   function header(){const order=['welcome','pick','play','compose','result'],n=order.indexOf(state.step);return `<header class="topline"><div class="brand"><span class="brand-mark">✦</span><div><div class="brand-name">추억상회</div><div class="brand-sub">그때의 한 판</div></div></div><div class="steps"><b>${n+1} / 5</b> · ${labels[state.step]}<div class="dots">${order.map((_,i)=>`<i class="dot ${i<=n?'on':''}"></i>`).join('')}</div></div></header>`}function shell(c){return `${header()}<main class="main screen">${c}</main><footer>그 시절의 이야기를, 오늘의 추억으로.</footer>`}
@@ -128,7 +128,7 @@
   result = function(){ const c=card(),m=v2SelectedMedia(); return shell(`<button class="back" data-action="back">← 이전 화면</button><section class="section-head"><span class="eyebrow">추억 카드 완성</span><h2>당신의 한 판이 이야기가 되었습니다</h2><p>선택한 시대와 기억, 오늘의 선택이 한 장의 카드로 완성됐어요.</p></section><div class="result-grid"><article class="card result-card"><div class="result-art">${m.emoji}</div><div class="result-body"><div class="result-label">추억상회 · 나의 추억 카드</div><h2>${c.title}</h2><p>${escapeText(c.text)}</p><div class="tags">${c.tags.map(t=>`<span>${t}</span>`).join('')}</div></div></article><aside class="card share-card"><div class="quote">이거 보니까 우리 그때 생각난다.\n너도 한번 해봐.</div><div style="display:grid;gap:9px">${btn('추억 카드 저장하기','save')}${btn('가족에게 보내기','share-family',true)}${btn('친구에게 보내기','share-friend',true)}${btn('간단한 설문 남기기','survey',true)}${btn('다른 시절 만나기','restart',true)}</div>${state.status?`<p class="status">${state.status}</p>`:''}</aside></div>`); };
   bind = function(){ document.querySelector('#age-form')?.addEventListener('submit',e=>{e.preventDefault();const v=document.querySelector('#age').value.trim();if(!/^\d{2}$/.test(v)||+v<20||+v>89){state.status='20세부터 89세까지 숫자로 입력해 주세요.';render();document.querySelector('#age').focus();return}state.age=v;state.era=v2EraFor(+v);state.year=v2YearFor(+v);state.product=null;go('pick')});document.querySelectorAll('[data-product]').forEach(el=>el.addEventListener('click',()=>{state.product=+el.dataset.product;render()}));document.querySelectorAll('[data-choice]').forEach(el=>el.addEventListener('click',()=>{state.choices[el.dataset.choice]=el.dataset.value;render()}));document.querySelectorAll('[data-lane]').forEach(el=>el.addEventListener('click',()=>tap(el.dataset.lane)));document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>action(el.dataset.action))); };
   const v2OldAction = action;
-  action = function(name){ if(name==='start-play'){state.score=0;state.round=0;state.caught=0;state.fragments=[];state.v2Correct=0;state.v2Wrong=0;state.v2Pool=v2Pool();state.v2Active=null;state.v2Locked=false;go('play');return} if(name==='begin-round'){nextBar();return} if(name==='restart'){state.product=null;state.fragments=[];state.choices={place:'',person:'',mood:'',day:''};go('pick');return} v2OldAction(name); };
+  action = function(name){ if(name==='start-play'){state.score=0;state.round=0;state.caught=0;state.surveySubmitted=false;state.status='';state.fragments=[];state.v2Correct=0;state.v2Wrong=0;state.v2Pool=v2Pool();state.v2Active=null;state.v2Locked=false;go('play');return} if(name==='begin-round'){nextBar();return} if(name==='restart'){state.product=null;state.fragments=[];state.surveySubmitted=false;state.choices={place:'',person:'',mood:'',day:''};go('pick');return} v2OldAction(name); };
   nextBar = function(){ if(state.round>=12){go('compose');return} state.round++;state.v2Active=state.v2Pool[state.round-1];state.activeLane=Math.floor(Math.random()*5);state.activeBar=document.querySelector('#active-bar');if(!state.activeBar){render();state.activeBar=document.querySelector('#active-bar')}state.v2Locked=false;state.activeBar.textContent=`${state.v2Active.e}\n${state.v2Active.n}`;state.activeBar.className='bar';state.activeBar.style.display='grid';state.activeBar.style.transform='translate(-50%,0)';const message=document.querySelector('#game-message');if(message)message.textContent='내려오는 기억을 살펴보세요.';const start=performance.now(),duration=Math.max(720,1250-state.round*18);function tick(now){if(!state.activeBar||state.v2Locked)return;const pct=Math.min(1,(now-start)/duration),field=document.querySelector('#field'),max=(field?.clientHeight||430)-122;state.activeBar.style.left=((state.activeLane+.5)*100/5)+'%';state.activeBar.style.transform=`translate(-50%,${pct*max}px)`;state.activeBar.dataset.pct=pct;if(pct<1)state.raf=requestAnimationFrame(tick);else{state.activeBar.style.display='none';state.activeLane=-1;state.v2Wrong++;setTimeout(nextBar,260)}}state.raf=requestAnimationFrame(tick); };
   tap = function(lane){ if(state.step!=='play'||state.activeLane<0||state.v2Locked)return;const bar=state.activeBar,pct=+(bar?.dataset.pct||0);if(String(lane)!==String(state.activeLane)||pct<.36)return;state.v2Locked=true;const m=state.v2Active;if(m.fit){state.v2Correct++;state.caught++;state.fragments.push(`${m.e} ${m.n}`);state.score+=pct>.76?100:pct>.58?70:40;bar.classList.add('good');document.querySelector('#game-message').textContent='맞았어요! 그 시대에 어울리는 기억입니다.'}else{state.v2Wrong++;state.score=Math.max(0,state.score-30);bar.classList.add('bad');document.querySelector('#game-message').textContent='시대 오류예요. 그 시절에 맞는 기억을 골라보세요.'}setTimeout(()=>{bar.style.display='none';state.activeLane=-1;if(state.round>=12)go('compose');else nextBar()},280); };
   render();
@@ -297,6 +297,18 @@
     if (name === 'back' && state.step === 'compose') { go('pick'); return; }
     if (name === 'complete-card' && !followUp()) return;
     if (name === 'share-memory') { void shareMemory(); return; }
+    if (name === 'submit-survey') {
+      const form = document.querySelector('#demo-survey');
+      if (!form?.querySelector('input[name="fun"]:checked') || !form?.querySelector('input[name="ad"]:checked') || !form?.querySelector('input[name="shared"]:checked')) {
+        state.status = '모든 질문에 답변해 주세요.';
+        render();
+        return;
+      }
+      state.surveySubmitted = true;
+      state.status = '응답이 저장되었습니다. 참여해주셔서 감사합니다!';
+      render();
+      return;
+    }
     if (name === 'survey') { window.open('https://docs.google.com/forms/d/e/1FAIpQLSc3O7l7aj1-ZLbIMIHrD_BL1ERtADBZLHQtwaj_cWUvmsK6hQ/viewform?usp=publish-editor', '_blank', 'noopener'); return; }
     if (name === 'save') { void download(); return; }
     previousAction(name);
@@ -520,14 +532,17 @@
             <p class="postcard-note">${escapeText(memory.text)}</p>
           </div>
         </article>
-        <aside class="share-card"><div class="card-actions">
-          ${btn('사진 카드 저장','save')}
-          ${btn('함께 기억하기','share-memory',true)}
-          ${btn('간단한 설문 남기기','survey',true)}
-          ${btn('다른 추억 떠올리기','another-memory',true)}
-          ${btn('새로 한 판 하기','restart',true)}
-        </div><p id="share-state" class="status" role="status">${escapeText(state.status)}</p>
-        <textarea id="share-copy" class="share-copy" readonly hidden aria-label="공유할 질문"></textarea></aside>
+        <aside class="share-card">
+          ${state.surveySubmitted ? `<div class="quote">${escapeText(state.status || '응답이 저장되었습니다.')}<br>다시 추억을 만나볼까요?</div>
+            <div class="card-actions">${btn('사진 카드 저장','save')}${btn('함께 기억하기','share-memory',true)}${btn('다른 추억 떠올리기','another-memory',true)}${btn('새로 한 판 하기','restart',true)}</div>` : `<div class="quote"><strong>잠깐만요!</strong><br>게임에 대한 간단한 조사에 참여해 주세요.</div>
+            <form id="demo-survey" class="demo-survey" onsubmit="return false">
+              <fieldset><legend>게임은 재미있었나요?</legend><label><input type="radio" name="fun" value="매우 재미있음"> 매우 재미있음</label><label><input type="radio" name="fun" value="재미있음"> 재미있음</label><label><input type="radio" name="fun" value="보통"> 보통</label></fieldset>
+              <fieldset><legend>광고를 클릭했나요?</legend><label><input type="radio" name="ad" value="예"> 예</label><label><input type="radio" name="ad" value="아니오"> 아니오</label></fieldset>
+              <fieldset><legend>다른 사람에게 공유했나요?</legend><label><input type="radio" name="shared" value="예"> 예</label><label><input type="radio" name="shared" value="아니오"> 아니오</label></fieldset>
+              ${btn('조사 제출하기','submit-survey')}</form>`}
+          <p id="share-state" class="status" role="status">${state.surveySubmitted ? '' : escapeText(state.status)}</p>
+          <textarea id="share-copy" class="share-copy" readonly hidden aria-label="공유할 질문"></textarea>
+        </aside>
       </div>`);
   };
 
