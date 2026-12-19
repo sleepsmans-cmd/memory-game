@@ -152,8 +152,8 @@
   const roundCount = 12;
   const difficulties = [
     {name:'초급', time:3100, cue:'천천히'},
-    {name:'중급', time:2400, cue:'조금 빠르게'},
-    {name:'상급', time:1750, cue:'빠르게'},
+    {name:'중급', time:1750, cue:'빠르게'},
+    {name:'상급', time:1200, cue:'아주 빠르게'},
   ];
   let difficulty = 0;
   const titleFont = 'Pretendard, "Malgun Gothic", sans-serif';
@@ -189,7 +189,7 @@
       <section class="section-head topic-photo">
       <h2>어떤 주제로 할까요?</h2><p>노래, 영화, 드라마 중 하나를 골라주세요.</p></section>
       <div class="pick-grid">${categories.map((item,i) => `<button class="pick ${state.product===i?'selected':''}" data-product="${i}" aria-pressed="${state.product===i}">
-      <div class="pick-art" aria-hidden="true">${item.emoji}</div><div><strong>${item.type}</strong><span>${item.description}</span></div></button>`).join('')}</div>
+      <div class="pick-art" aria-hidden="true"><img src="${photoByTopic[item.type]}" alt=""></div><div><strong>${item.type}</strong><span>${item.description}</span></div></button>`).join('')}</div>
       ${state.product===null ? '' : `<fieldset class="difficulty"><legend>풍선 속도를 골라주세요</legend><div class="difficulty-options">${difficulties.map((level,i)=>`<button type="button" data-difficulty="${i}" aria-pressed="${difficulty===i}"><strong>${level.name}</strong><span>${level.cue}</span></button>`).join('')}</div></fieldset>`}
       <div class="actions">${btn('이 주제로 게임하기 →','start-play',false,state.product===null)}</div>`);
   };
@@ -297,6 +297,7 @@
     if (name === 'back' && state.step === 'compose') { go('pick'); return; }
     if (name === 'complete-card' && !followUp()) return;
     if (name === 'share-memory') { void shareMemory(); return; }
+    if (name === 'save') { void download(); return; }
     previousAction(name);
   };
 
@@ -322,7 +323,7 @@
   };
 
   const photoByTopic = {
-    '노래': './memory-alley.png',
+    '노래': './memory-radio-window.jpg',
     '영화': './memory-friend.png',
     '드라마': './memory-family.png',
   };
@@ -343,6 +344,33 @@
   function paths() { return questionPaths[v2SelectedMedia().type]; }
   function followUp() { return paths()[chosenPath]?.[1] ?? ''; }
 
+  const reflectionExamples = {
+    '노래': [
+      '수학여행 버스에서 짝꿍이랑 이어폰을 한 쪽씩 나눠 끼고 들었어요.',
+      '학교 앞 음반 가게를 지나는데 문밖 스피커에서 들려왔어요.',
+      '방에서 숙제하다가 이 노래가 나오면 연필을 내려놓고 끝날 때까지 들었어요.',
+    ],
+    '영화': [
+      '극장에서 나오자마자 친구랑 어떤 장면이 제일 웃겼는지 한참 얘기했어요.',
+      '밖이 너무 추워서 극장 옆 분식집으로 들어가 어묵 국물부터 마셨어요.',
+      '웃긴 장면에서 옆자리 친구와 동시에 웃음이 터졌어요. 한동안 그 장면을 따라 하며 놀았어요.',
+    ],
+    '드라마': [
+      '드라마가 끝나면 엄마랑 주인공이 다음 회에 뭘 할지 이야기했어요.',
+      'TV 소리 사이로 부엌에서 저녁 그릇을 씻는 소리가 들렸어요.',
+      '거실에서 동생과 작은 이불을 하나씩 끌어당기며 그 장면을 봤어요.',
+    ],
+  };
+
+  function scoreReaction(total) {
+    const ratio = total ? state.v2Correct / total : 0;
+    if (ratio === 1) return '와우~ 정말 대단해요! 전부 맞혔어요.';
+    if (ratio >= 2/3) return '오~ 좋은 점수예요! 그 시절 감각이 살아 있네요.';
+    if (ratio >= 1/3) return '좋아요! 반가운 제목을 몇 개 건졌어요.';
+    if (ratio > 0) return '조금 아쉽네요. 그래도 기억에 남는 제목을 찾았어요.';
+    return '아쉽네요! 반가운 제목부터 천천히 떠올려봐요.';
+  }
+
   function renderReflection() {
     render();
     const heading = document.querySelector('#reflection-prompt');
@@ -356,7 +384,7 @@
     const question = followUp();
     return shell(`<button class="back" data-action="back">← 이전 화면</button>
       <section class="journal">
-        <div class="score-slip"><strong>${state.score}점</strong><p>${total}개 중 ${state.v2Correct}개 정답</p></div>
+        <div class="score-slip"><strong>${state.score}점</strong><div><p class="score-reaction">${scoreReaction(total)}</p><p>${total}개 중 ${state.v2Correct}개 정답</p></div></div>
         <div class="journal-sheet reflection-sheet">
           <h2>마음에 남는 제목을 골라보세요</h2>
           <div class="title-options" role="group" aria-label="${state.fragments.length ? '맞힌 제목' : '그 시대 추천 제목'}">
@@ -365,11 +393,11 @@
           ${chosenTitle ? `<div class="reflection-question">
             <p class="postcard-category">〈${escapeText(chosenTitle)}〉</p>
             <h3 id="reflection-prompt" tabindex="-1">${question || '이 제목을 보니 뭐가 먼저 떠오르나요?'}</h3>
-            ${question ? `<details class="reflection-note" ${memoryNote ? 'open' : ''}>
-              <summary>한 줄 남기기</summary>
-              <label for="memory-note">떠오른 장면</label>
-              <textarea id="memory-note" rows="3" maxlength="140" placeholder="한 문장이면 충분해요.">${escapeText(memoryNote)}</textarea>
-            </details>
+            ${question ? `<div class="reflection-note">
+              <label for="memory-note">떠오른 장면 <span class="optional-note">선택</span></label>
+              <textarea id="memory-note" rows="3" maxlength="140" aria-describedby="reflection-example" placeholder="내 기억을 한 줄 적어보세요.">${escapeText(memoryNote)}</textarea>
+              <p class="reflection-example" id="reflection-example"><strong>예문</strong> ${reflectionExamples[v2SelectedMedia().type][chosenPath] ?? '제목은 익숙한데 어디서 들었는지 잘 모르겠어요. 오래전 친구가 얘기해 줬던 것 같아요.'}</p>
+            </div>
             <div class="reflection-actions">
               ${btn(memoryNote.trim() ? '내 한 줄 카드에 담기 →' : '떠올리고 넘어가기 →','complete-card')}
               <button type="button" class="back" data-change-path>다른 질문 고르기</button>
@@ -412,22 +440,83 @@
     });
   };
 
-  card = () => ({title:`〈${chosenTitle}〉`, question:followUp(), text:memoryNote.trim()});
+  const memoryProse = {
+    '노래': [
+      '오래된 노래는 누구와 들었는지부터 생각나게 합니다. 가사는 흐려져도, 한 소절을 나눠 들었던 사람의 목소리는 오래 남으니까요.',
+      '어디선가 처음 들려오던 노래는 그곳의 공기까지 품고 있습니다. 눈을 감으면 노래보다 먼저 그때의 창문이나 길모퉁이가 떠오르기도 합니다.',
+      '낯익은 멜로디를 따라가다 보면 한동안 잊고 있던 하루를 만납니다. 거창한 일이 있었던 날이 아니어도, 그날의 우리를 다시 떠올리기엔 한 소절이면 충분합니다.',
+    ],
+    '영화': [
+      '영화는 엔딩에서 끝나도, 같이 본 사람과의 이야기는 극장 밖에서 이어집니다. 그때 어떤 말을 했는지 다 기억나지 않아도, 나란히 문을 나서던 느낌은 오래 남습니다.',
+      '영화의 마지막 장면보다 극장 밖 풍경이 먼저 떠오를 때가 있습니다. 돌아가는 길의 바람과 발걸음까지, 그날의 영화는 그렇게 우리 쪽 이야기로 이어졌습니다.',
+      '같은 영화를 다시 봐도 첫날의 마음까지 똑같이 돌아오지는 않습니다. 그 장면 앞에서 내가 웃었는지, 잠깐 말이 없어졌는지 떠올리는 것만으로도 그때의 내가 조금 가까워집니다.',
+    ],
+    '드라마': [
+      '드라마가 끝난 뒤에도 화면 이야기는 한동안 집 안에 남습니다. 같은 장면을 보고도 서로 다른 대목을 기억하던 사람들. 그 목소리까지 함께 떠오르는 날이 있습니다.',
+      '드라마를 보던 집에는 화면 밖의 소리도 있었습니다. 식탁을 치우는 소리나 누군가 방문을 여는 소리처럼, 그때는 흘려들었던 것들이 지금은 한 장면처럼 남아 있습니다.',
+      '잊히지 않는 장면은 때로 화면 밖의 사람까지 데려옵니다. 눈치를 보며 웃었던 순간이나 다 보고도 한참 그대로 앉아 있던 마음이, 이야기보다 오래 남기도 합니다.',
+    ],
+  };
+
+  function shortMemoryProse(topic, note) {
+    if (!note) return memoryProse[topic][chosenPath]
+      ?? '제목 하나가 익숙하다는 건, 한때 어디선가 그 이름을 스쳐 들었다는 뜻인지도 모릅니다. 그곳이 정확히 떠오르지 않아도 괜찮습니다. 다음에 이 제목을 만나면 오늘 미처 생각나지 않은 장면이 문득 떠오를지도 모르니까요.';
+
+    if (/춥|추웠|추운|눈이|겨울|바람/.test(note)) {
+      return '참 오래된 날인데, 그날의 온도만큼은 손끝에 남아 있습니다. 무엇을 보거나 들었는지보다 먼저 떠오른 그 공기까지, 이 한 줄 곁에 조용히 남겨 둡니다.';
+    }
+    if (/웃|재밌|재미|즐거/.test(note)) {
+      return '대사는 다 잊어도 한바탕 웃었던 기분은 오래 갑니다. 이 한 줄을 다시 읽는 날, 그때 마음 놓고 웃었던 나까지 함께 떠올랐으면 좋겠습니다.';
+    }
+    if (/엄마|아빠|어머니|아버지|할머니|할아버지|가족|언니|형|동생|친구/.test(note)) {
+      return '작품 제목을 따라 돌아가 보니, 기억 한가운데에는 사람이 있었습니다. 이 한 줄을 오래 간직하고 싶은 건 그때 함께한 사람의 모습이 아직 눈에 선해서인지도 모릅니다.';
+    }
+    const detail = memoryProse[topic][chosenPath]?.split('. ')[0];
+    return `${detail ? detail + '. ' : ''}오래된 날을 전부 기억할 필요는 없습니다. 지금 떠오른 한 줄이면, 다른 날의 이야기와 섞이지 않게 그날을 다시 찾아갈 수 있으니까요.`;
+  }
+
+  const memoryClosings = {
+    '노래': [
+      '노래가 끝난 뒤에도 이어지던 대화나, 다음 곡이 나올 때까지 잠깐 흐르던 침묵이 있습니다. 오랜만에 다시 이 제목을 마주한 오늘, 그 사람에게 이 노래를 아직도 기억하느냐고 물어보고 싶어집니다.',
+      '지금 그곳을 다시 찾아가면 간판도 거리도 달라져 있을지 모릅니다. 그래도 처음 이 노래를 들었을 때 어디를 보고 있었는지 문득 떠오른다면, 그 순간만은 예전의 길목과 지금이 잠시 이어집니다.',
+      '숙제하던 책상, 버스 창에 비친 불빛, 집에 가는 길에 밟았던 낙엽. 어떤 풍경이었든 오늘 떠오른 것 하나를 마음에 남겨둡니다. 비슷한 저녁이 다시 찾아오면, 그 노래도 그때의 나도 한결 가까이 느껴질 겁니다.',
+    ],
+    '영화': [
+      '줄거리를 아직 기억하는지는 물어보지 않아도 좋습니다. 어디에 앉았는지, 영화가 끝나고 누가 먼저 말을 꺼냈는지부터 이야기하다 보면 같은 날을 각자 조금 다르게 간직해 왔다는 걸 알게 되겠지요.',
+      '지금 돌아보면 표를 끊던 일보다 극장 문을 열고 거리로 나서던 때가 더 선명할 수 있습니다. 그다음 걸음을 어디로 옮겼는지 떠올려 보세요. 거기부터는 스크린에 없던, 오롯이 내 몫의 이야기입니다.',
+      '그때는 무심히 지나친 장면이었어도 시간이 지나면 다른 마음으로 읽힐 때가 있습니다. 예전의 나는 어디서 웃었고 지금의 나는 어디서 멈추는지, 그 차이를 들여다보는 것만으로도 다시 한 편을 본 기분이 듭니다.',
+    ],
+    '드라마': [
+      '다음 회가 시작되기까지 일주일을 기다리던 때에는 이야기 한 편도 함께 보낸 시간에 가까웠습니다. 그 사람은 어느 장면을 기억하고 있을까요. 언젠가 제목만 꺼내도 두 사람이 보던 시간이 다시 이어질지 모릅니다.',
+      '지금 그 집에 다시 들어갈 수 있다면 화면보다 먼저 거실의 불빛을 살펴보고 싶습니다. 그때 아무렇지 않게 들었던 소리들이 이렇게 귀해질 줄은, 저녁 방송을 기다리던 우리는 몰랐습니다.',
+      '화면이 꺼지고 나면 저마다 자기 자리로 돌아가던 저녁이 있었습니다. 장면을 끝까지 기억하지 못해도 괜찮습니다. 그날 내 곁에 누가 있었는지를 떠올리는 것만으로 이미 오래된 이야기는 한 번 더 이어집니다.',
+    ],
+  };
+
+  function composedMemory(topic, note) {
+    const closing = memoryClosings[topic][chosenPath]
+      ?? '기억이 또렷해질 때까지 애써 붙들 필요는 없습니다. 길을 걷다 우연히 비슷한 소리를 듣거나, 누군가 같은 제목을 꺼낼 때 그때의 풍경이 조금씩 돌아올 수도 있으니까요. 오늘은 이름 하나가 익숙했다는 감각만 남겨도 충분합니다.';
+    return `${shortMemoryProse(topic,note)}\n\n${closing}`;
+  }
+
+  card = function() {
+    const note = memoryNote.trim();
+    return {title:`〈${chosenTitle}〉`, question:followUp(), note, text:composedMemory(v2SelectedMedia().type,note)};
+  };
 
   result = function() {
     const memory = card();
     const source = photoByTopic[v2SelectedMedia().type];
     return shell(`<button class="back" data-action="back">← 이전 화면</button>
-      <section class="section-head"><h2>그 시절을 떠올리는 사진 한 장</h2></section>
-      <div class="result-grid">
-        <article class="memory-postcard">
+      <div class="result-grid final-archive">
+        <article class="memory-postcard finished-memory">
           <img class="postcard-photo" src="${source}" alt="">
-          <div class="postcard-writing">
+          <div class="postcard-writing memory-photo-paper" style="--paper-photo:url('${source}')">
             <p class="postcard-category">${v2SelectedMedia().type} · ${state.era}</p>
             <h3>${escapeText(memory.title)}</h3>
             <p class="postcard-caption">${escapeText(memory.question)}</p>
-            ${memory.text ? `<p class="postcard-note">${escapeText(memory.text)}</p>` : ''}
-            <p class="postcard-signature">추억상회</p>
+            ${memory.note ? `<blockquote class="memory-handwritten"><p>${escapeText(memory.note)}</p><cite>내가 남긴 한 줄</cite></blockquote>` : ''}
+            <p class="postcard-note">${escapeText(memory.text)}</p>
           </div>
         </article>
         <aside class="share-card"><div class="card-actions">
@@ -442,7 +531,7 @@
 
   async function shareMemory() {
     const memory = card();
-    const message = [`오늘 문득 ${memory.title} 생각이 났어.`, memory.question, memory.text].filter(Boolean).join('\n\n');
+    const message = [memory.title, memory.question, memory.note, memory.text].filter(Boolean).join('\n\n');
     const status = document.querySelector('#share-state');
     const fallback = document.querySelector('#share-copy');
     if (navigator.share) {
@@ -460,9 +549,12 @@
     }
   }
 
-  download = function() {
+  download = async function() {
     const memory = card();
     const photo = document.querySelector('.postcard-photo');
+    const status = document.querySelector('#share-state');
+    try { await photo?.decode(); }
+    catch { status.textContent = '사진을 불러오지 못했어요. 다시 한 번 저장해 주세요.'; return; }
     const canvas = document.createElement('canvas');
     canvas.width = 900;
     const ctx = canvas.getContext('2d');
@@ -481,8 +573,9 @@
       });
     }
     const questions = wraps(memory.question,questionFont);
-    const notes = memory.text ? wraps(memory.text,noteFont) : [];
-    canvas.height = 554 + questions.length*47 + notes.length*51;
+    const notes = memory.note ? wraps(memory.note,noteFont) : [];
+    const prose = wraps(memory.text,noteFont);
+    canvas.height = 565 + questions.length*47 + notes.length*51 + prose.length*51 + (notes.length ? 34 : 0);
     ctx.fillStyle = '#fbf1dc';
     ctx.fillRect(0,0,900,canvas.height);
     ctx.strokeStyle = '#bca789';
@@ -494,6 +587,15 @@
       const cropHeight = Math.min(height,width*245/810);
       const cropWidth = cropHeight*810/245;
       ctx.drawImage(photo,(width-cropWidth)/2,(height-cropHeight)/2,cropWidth,cropHeight,45,45,810,245);
+      const paperHeight = canvas.height - 315;
+      ctx.save();
+      ctx.globalAlpha = .11;
+      const backgroundScale = Math.max(852/width,paperHeight/height);
+      ctx.beginPath();
+      ctx.rect(24,291,852,paperHeight);
+      ctx.clip();
+      ctx.drawImage(photo,450-width*backgroundScale/2,291,width*backgroundScale,height*backgroundScale);
+      ctx.restore();
     }
     ctx.fillStyle = '#80543f';
     ctx.font = `700 25px ${titleFont}`;
@@ -504,14 +606,21 @@
     ctx.font = questionFont;
     questions.forEach((line,i)=>ctx.fillText(line,70,483+i*47));
     ctx.font = noteFont;
-    notes.forEach((line,i)=>ctx.fillText(line,70,491+questions.length*47+i*51));
-    ctx.fillStyle = '#80543f';
-    ctx.font = `700 24px ${titleFont}`;
-    ctx.fillText('추억상회',70,canvas.height-43);
+    let writingY = 501 + questions.length*47;
+    if (notes.length) {
+      ctx.fillStyle = '#efe5cd';
+      ctx.fillRect(54,writingY-34,792,notes.length*51+18);
+      ctx.fillStyle = '#594232';
+      notes.forEach((line,i)=>ctx.fillText(line,70,writingY+i*51));
+      writingY += notes.length*51+34;
+    }
+    ctx.fillStyle = '#352a24';
+    prose.forEach((line,i)=>ctx.fillText(line,70,writingY+i*51));
     const link = document.createElement('a');
     link.href = canvas.toDataURL('image/png');
     link.download = '추억상회-사진카드.png';
     link.click();
+    status.textContent = '사진 카드 다운로드를 시작했어요.';
   };
   render();
 </script>
@@ -673,5 +782,90 @@
   .reflection-note label { margin:12px 0 6px; }
   .reflection-actions .back { margin:14px 0 0; padding:8px 0; }
   .share-copy { width:100%; min-height:95px; font:inherit; margin-top:8px; }
+  :root {
+    color-scheme:light;
+    --page:#f5f1e8; --paper:#fffdf8; --ink:#242823; --muted:#5f6257;
+    --line:#dcd6c9; --wash:#eeebe1; --hero:#243f3b;
+    --r-card:20px; --r-btn:13px;
+  }
+  body { background:var(--page); }
+  .topline,.main,footer { width:min(100% - 36px, 1040px); }
+  .topline { min-height:72px; }
+  .brand-mark { border-radius:50%; width:40px; height:40px; background:var(--hero); }
+  .brand-name { letter-spacing:-.04em; }
+  .brand-sub,.steps { color:#5b6256; }
+  .main { padding-top:32px; }
+  .btn { background:var(--hero); min-height:52px; }
+  .btn:hover { background:#162c29; }
+  .btn.secondary { border-color:#cdcbbf; }
+  :is(button,summary):focus-visible { outline:3px solid #53786b; outline-offset:3px; }
+  .back { min-height:44px; padding:4px 0; }
+  .hero { gap:clamp(28px,6vw,78px); min-height:0; padding-block:clamp(20px,6vh,70px); }
+  .hero h1 { font-family:"Batang","Nanum Myeongjo",serif; letter-spacing:-.065em; }
+  .hero .lead { max-width:29em; line-height:1.75; }
+  .hero .form-card { box-shadow:none; }
+  .hero .form-card .btn { white-space:nowrap; }
+  .hero .intro-art {
+    min-height:clamp(340px,49vw,485px); padding:0;
+    background:url('./memory-window-dusk.jpg') center/cover,#303f42;
+    border:0; box-shadow:0 14px 35px #283a3233;
+  }
+  .hero .stamp { display:none; }
+  .topic-photo {
+    min-height:clamp(200px,26vw,270px);
+    padding:clamp(18px,4vw,32px);
+    background-image:linear-gradient(0deg,#17201cee,transparent 94%),url('./memory-alley.png');
+  }
+  .topic-photo p { color:#fffaf0; }
+  .pick-grid { gap:12px; }
+  .pick { padding:8px; color:var(--ink); }
+  .pick.selected,.pick:hover { border-color:#547468; background:#eaf0e8; }
+  .pick-art { min-height:0; height:clamp(100px,14vw,160px); border-radius:13px; overflow:hidden; }
+  .pick-art img { width:100%; height:100%; object-fit:cover; }
+  .pick strong { font-size:19px; }
+  .difficulty { background:#fffdf87a; }
+  .difficulty-options [aria-pressed=true],.scene-options [aria-pressed=true],
+  .title-options [aria-pressed=true] { background:var(--hero); border-color:var(--hero); color:#fff; }
+  .game-heading { margin-bottom:16px; }
+  .game-heading .eyebrow { background:#e8ece2; }
+  .board { border-radius:21px; box-shadow:0 10px 26px #31464a14; }
+  .journal { max-width:675px; }
+  .score-slip { border-radius:12px; padding:11px 15px; background:#eaece1; color:#35463b; }
+  .journal-sheet { border-radius:20px; border-color:var(--line); background:var(--paper); box-shadow:none; }
+  .reflection-sheet h2 { font-family:inherit; font-size:clamp(23px,4.5vw,33px); letter-spacing:-.05em; }
+  .reflection-question { border:0; border-radius:14px; background:#eef0e6; }
+  .reflection-question h3 { font-size:clamp(21px,4.1vw,28px); letter-spacing:-.035em; }
+  .reflection-question .scene-options button { background:#fffdf8; border-color:#cfd3c5; }
+  .final-archive { grid-template-columns:minmax(0,1.65fr) minmax(180px,.7fr); gap:clamp(14px,3vw,28px); }
+  .finished-memory { padding:0; overflow:hidden; min-width:0; background:var(--paper); border:1px solid var(--line); border-radius:20px; box-shadow:0 12px 34px #2a322319; }
+  .finished-memory .postcard-photo { height:clamp(155px,25vw,255px); }
+  .finished-memory .postcard-writing { padding:clamp(22px,4vw,44px); }
+  .finished-memory h3 { margin-top:8px; font-size:clamp(26px,5vw,47px); line-height:1.2; letter-spacing:-.055em; text-wrap:balance; }
+  .finished-memory .postcard-category { color:#466256; }
+  .finished-memory .postcard-caption { margin:4px 0 20px; font-family:inherit; color:#4b5e54; font-size:15px; font-weight:650; }
+  .finished-memory .postcard-note { font-size:clamp(16px,2.6vw,19px); line-height:1.85; color:#323830; }
+  .memory-handwritten { margin:0 0 18px; padding:12px 16px; border-left:2px solid #a88b62; border-radius:0 5px 5px 0; background:#f1ead9; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .memory-handwritten cite { display:block; margin-top:6px; font-size:12px; color:#655947; font-style:normal; }
+  .finished-memory .postcard-signature { border-color:var(--line); color:#435c50; }
+  .final-archive .share-card { padding:0; }
+  @media(max-width:700px) {
+    .topline,.main,footer { width:min(100% - 28px,540px); }
+    .topline { min-height:64px; }
+    .main { padding-block:16px 38px; }
+    .hero { padding-top:12px; }
+    .hero .intro-art { min-height:240px; margin-top:22px; }
+    .pick-art { height:78px; }
+    .final-archive { grid-template-columns:1fr; }
+  }
+  .score-slip .score-reaction { font-size:clamp(15px,3.5vw,19px); font-weight:850; margin-bottom:3px; }
+  .reflection-note #memory-note { margin-bottom:7px; min-height:112px; }
+  .optional-note { color:var(--muted); font-size:13px; margin-left:5px; }
+  .reflection-example { color:#4c584d; font-size:14px; line-height:1.6; margin:0 0 14px; }
+  .reflection-example strong { margin-right:4px; color:var(--hero); }
+  .finished-memory .memory-photo-paper {
+    background:
+      linear-gradient(155deg, #fffaf0fa 8%, #fffaf0f2 42%, #f6e9cfdc 100%),
+      var(--paper-photo) center 70% / cover;
+  }
 </style></body>
 </html>
