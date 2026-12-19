@@ -297,6 +297,25 @@
     if (name === 'back' && state.step === 'compose') { go('pick'); return; }
     if (name === 'complete-card' && !followUp()) return;
     if (name === 'share-memory') { void shareMemory(); return; }
+    if (name === 'share-native') {
+      const memory = card();
+      const text = `${memory.title}\n${memory.text}\n\n추억상회 게임: ${location.href}`;
+      if (navigator.share) navigator.share({title:'추억상회 게임', text, url:location.href}).catch(()=>{});
+      else { navigator.clipboard?.writeText(text); state.status='공유 문구를 복사했어요.'; render(); }
+      return;
+    }
+    if (name === 'share-sms') {
+      const memory = card();
+      const text = `${memory.title}\n내 점수: ${state.score}점\n${location.href}`;
+      location.href = `sms:?body=${encodeURIComponent(text)}`;
+      return;
+    }
+    if (name === 'copy-share') {
+      const memory = card();
+      const text = `${memory.title}\n내 점수: ${state.score}점\n${location.href}`;
+      navigator.clipboard?.writeText(text).then(()=>{state.status='공유 문구가 복사됐어요. 카카오톡이나 문자에 붙여넣어 보내세요.';render();});
+      return;
+    }
     if (name === 'submit-survey') {
       const form = document.querySelector('#demo-survey');
       if (!form?.querySelector('input[name="fun"]:checked') || !form?.querySelector('input[name="ad"]:checked') || !form?.querySelector('input[name="shared"]:checked')) {
@@ -309,7 +328,7 @@
       render();
       return;
     }
-    if (name === 'survey') { window.open('https://docs.google.com/forms/d/e/1FAIpQLSc3O7l7aj1-ZLbIMIHrD_BL1ERtADBZLHQtwaj_cWUvmsK6hQ/viewform?usp=publish-editor', '_blank', 'noopener'); return; }
+    if (name === 'survey') { window.open('https://docs.google.com/forms/d/e/1FAIpQLSc3O7l7aj1-ZLbIMIHrD_BL1ERtADBZLHQtwaj_cWUvmsK6hQ/viewform', '_blank', 'noopener'); return; }
     if (name === 'save') { void download(); return; }
     previousAction(name);
   };
@@ -533,14 +552,9 @@
           </div>
         </article>
         <aside class="share-card">
-          ${state.surveySubmitted ? `<div class="quote">${escapeText(state.status || '응답이 저장되었습니다.')}<br>다시 추억을 만나볼까요?</div>
-            <div class="card-actions">${btn('사진 카드 저장','save')}${btn('함께 기억하기','share-memory',true)}${btn('다른 추억 떠올리기','another-memory',true)}${btn('새로 한 판 하기','restart',true)}</div>` : `<div class="quote"><strong>잠깐만요!</strong><br>게임에 대한 간단한 조사에 참여해 주세요.</div>
-            <form id="demo-survey" class="demo-survey" onsubmit="return false">
-              <fieldset><legend>게임은 재미있었나요?</legend><label><input type="radio" name="fun" value="매우 재미있음"> 매우 재미있음</label><label><input type="radio" name="fun" value="재미있음"> 재미있음</label><label><input type="radio" name="fun" value="보통"> 보통</label></fieldset>
-              <fieldset><legend>광고를 클릭했나요?</legend><label><input type="radio" name="ad" value="예"> 예</label><label><input type="radio" name="ad" value="아니오"> 아니오</label></fieldset>
-              <fieldset><legend>다른 사람에게 공유했나요?</legend><label><input type="radio" name="shared" value="예"> 예</label><label><input type="radio" name="shared" value="아니오"> 아니오</label></fieldset>
-              ${btn('조사 제출하기','submit-survey')}</form>`}
-          <p id="share-state" class="status" role="status">${state.surveySubmitted ? '' : escapeText(state.status)}</p>
+          <div class="quote"><strong>게임 기록을 남겨보세요.</strong><br>간단한 설문을 제출하면 응답이 Google Sheets에 기록됩니다.</div>
+          <div class="card-actions">${btn('휴대폰 공유창 열기','share-native')}${btn('문자로 보내기','share-sms',true)}${btn('공유 문구 복사','copy-share',true)}${btn('사진 카드 저장','save',true)}${btn('설문 참여하기','survey',true)}${btn('다른 추억 떠올리기','another-memory',true)}${btn('새로 한 판 하기','restart',true)}</div>
+          <p id="share-state" class="status" role="status">${escapeText(state.status)}</p>
           <textarea id="share-copy" class="share-copy" readonly hidden aria-label="공유할 질문"></textarea>
         </aside>
       </div>`);
