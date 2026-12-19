@@ -150,6 +150,12 @@
     2020: [['Dynamite','Hype Boy','사건의 지평선'],['범죄도시2','서울의 봄','파묘'],['오징어 게임','이상한 변호사 우영우','눈물의 여왕']],
   };
   const roundCount = 12;
+  const difficulties = [
+    {name:'초급', time:3100, cue:'천천히'},
+    {name:'중급', time:2400, cue:'조금 빠르게'},
+    {name:'상급', time:1750, cue:'빠르게'},
+  ];
+  let difficulty = 0;
   const titleFont = 'Pretendard, "Malgun Gothic", sans-serif';
   const escapeText = value => String(value).replace(/[&<>"']/g, char =>
     ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -184,16 +190,17 @@
       <h2>어떤 주제로 할까요?</h2><p>노래, 영화, 드라마 중 하나를 골라주세요.</p></section>
       <div class="pick-grid">${categories.map((item,i) => `<button class="pick ${state.product===i?'selected':''}" data-product="${i}" aria-pressed="${state.product===i}">
       <div class="pick-art" aria-hidden="true">${item.emoji}</div><div><strong>${item.type}</strong><span>${item.description}</span></div></button>`).join('')}</div>
+      ${state.product===null ? '' : `<fieldset class="difficulty"><legend>풍선 속도를 골라주세요</legend><div class="difficulty-options">${difficulties.map((level,i)=>`<button type="button" data-difficulty="${i}" aria-pressed="${difficulty===i}"><strong>${level.name}</strong><span>${level.cue}</span></button>`).join('')}</div></fieldset>`}
       <div class="actions">${btn('이 주제로 게임하기 →','start-play',false,state.product===null)}</div>`);
   };
 
   play = function() {
     const category = v2SelectedMedia();
     return shell(`<button class="back" data-action="back">← 이전 화면</button>
-      <section class="section-head game-heading"><span class="eyebrow">${category.type}</span>
+      <section class="section-head game-heading"><span class="eyebrow">${category.type} · ${difficulties[difficulty].name}</span>
       <h2>${state.era} 제목을 골라요</h2><p>그 시대 제목이 적힌 풍선을 눌러요. 다른 시대의 풍선은 흘려보내세요.</p></section>
       <div class="board"><div class="board-footer"><span>점수 <b id="live-score">0</b></span><span id="round-count">0 / ${roundCount}</span></div>
-      <div class="field" id="field">${Array.from({length:5},(_,i) => `<button class="lane" data-lane="${i}" aria-label="${i+1}번 줄"></button>`).join('')}<div class="pass-line" aria-hidden="true"></div></div>
+      <div class="field" id="field">${Array.from({length:5},(_,i) => `<button class="lane" data-lane="${i}" aria-label="${i+1}번 줄"></button>`).join('')}<div class="pass-line" aria-hidden="true"></div><div id="game-impact" aria-hidden="true"></div></div>
       <div id="game-message" class="game-message" role="status">시작을 누르면 제목이 내려와요.</div></div>
       <div class="actions" id="start-action">${btn('제목 받기 시작','begin-round')}</div>`);
   };
@@ -218,6 +225,12 @@
     }, 850);
   }
 
+  function showImpact(correct) {
+    const badge = document.querySelector('#game-impact');
+    badge.className = correct ? 'impact correct' : 'impact wrong';
+    badge.textContent = correct ? '✓ 정답 +100' : '× 다른 시대';
+  }
+
   nextBar = function() {
     if (state.step !== 'play') return;
     if (state.round >= state.v2Pool.length) { go('compose'); return; }
@@ -235,12 +248,13 @@
     lane.append(ticket);
     state.activeBar = ticket;
     state.v2Locked = false;
+    document.querySelector('#game-impact').className = '';
     document.querySelector('#round-count').textContent = `${state.round} / ${roundCount}`;
     document.querySelector('#game-message').textContent = '이 시대에 나온 제목인가요?';
     const startedAt = performance.now();
     function frame(now) {
       if (state.v2Locked || state.step !== 'play') return;
-      const progress = Math.min(1, (now - startedAt) / 3100);
+      const progress = Math.min(1, (now - startedAt) / difficulties[difficulty].time);
       ticket.style.transform = `translateY(${progress * Math.max(0,lane.clientHeight-ticket.offsetHeight-43)}px)`;
       if (progress < 1) state.raf = requestAnimationFrame(frame);
       else {
@@ -259,10 +273,12 @@
       state.v2Correct++;
       state.score += 100;
       state.activeBar.classList.add('good');
+      showImpact(true);
       finishTitle(`맞았어요! ${item.decade}년대 제목이에요. +100점`);
     } else {
       state.v2Wrong++;
       state.activeBar.classList.add('bad');
+      showImpact(false);
       finishTitle(`「${item.n}」은 ${item.decade}년대 제목이에요.`);
     }
   };
@@ -275,28 +291,48 @@
       nextBar();
       return;
     }
-    if (name === 'start-play') {
-      memoryNote = '';
-      chosenTitle = '';
-      recipient = '';
-      state.choices = {place:'',person:'',mood:'',day:''};
-    }
+    if (name === 'start-play' || name === 'another-memory') resetReflection();
+    if (name === 'another-memory') { go('compose'); return; }
     if (name === 'restart') { go('welcome'); return; }
     if (name === 'back' && state.step === 'compose') { go('pick'); return; }
-    if (name === 'complete-card' && !memoryNote.trim()) return;
+    if (name === 'complete-card' && !followUp()) return;
+    if (name === 'share-memory') { void shareMemory(); return; }
     previousAction(name);
   };
 
-  const postcardPhoto = './memory-alley.png';
-  let chosenTitle = '';
-  let recipient = '';
+  const questionPaths = {
+    '노래': [
+      ['같이 들었던 사람','그 사람과 어디에서 이 노래를 들었나요?'],
+      ['처음 들었던 곳','그곳에서 이 노래는 어디서 흘러나왔나요?'],
+      ['노래가 흐르던 순간','이 노래를 듣고 있던 때, 무엇을 하고 있었나요?'],
+      ['제목만 익숙해요','이 제목은 어디에서 처음 들어본 것 같나요?'],
+    ],
+    '영화': [
+      ['같이 본 사람','영화가 끝나고 그 사람과 무슨 이야기를 했나요?'],
+      ['그날 갔던 곳','영화관을 나와 가장 먼저 어디로 갔나요?'],
+      ['기억나는 장면','그 장면에서 어떤 기분이 들었나요?'],
+      ['제목만 익숙해요','이 제목은 어디에서 처음 들어본 것 같나요?'],
+    ],
+    '드라마': [
+      ['같이 보던 사람','드라마가 끝나고 그 사람과 어떤 이야기를 나눴나요?'],
+      ['드라마를 보던 집','TV가 켜져 있을 때 집 안에서는 무슨 소리가 들렸나요?'],
+      ['잊히지 않는 장면','그 장면을 보던 날, 누가 곁에 있었나요?'],
+      ['제목만 익숙해요','이 제목은 어디에서 처음 들어본 것 같나요?'],
+    ],
+  };
 
-  function memoryExample(title) {
-    const work = `〈${title}〉`;
-    const category = v2SelectedMedia().type;
-    if (category === '노래') return `${work} 같이 들었던 날 기억나? 버스가 늦게 와서 한참 기다렸는데, 네가 후렴을 따라 불러서 추운 줄도 몰랐어.`;
-    if (category === '영화') return `${work} 너랑 극장에서 봤던 날 기억나? 밖은 참 추웠는데, 같은 장면에서 둘 다 웃음이 터져서 옆 사람 눈치 봤잖아.`;
-    return `${work} 보려고 저녁을 일찍 먹던 거 기억나? 다음 이야기가 궁금해서 끝나고도 한참 얘기했잖아.`;
+  const photoByTopic = {
+    '노래': './memory-alley.png',
+    '영화': './memory-friend.png',
+    '드라마': './memory-family.png',
+  };
+  let chosenTitle = '';
+  let chosenPath = null;
+
+  function resetReflection() {
+    chosenTitle = '';
+    chosenPath = null;
+    memoryNote = '';
   }
 
   function memoryTitles() {
@@ -304,31 +340,42 @@
       : state.v2Pool.filter(item => item.fit).slice(0,3).map(item => item.n);
   }
 
-  function activeTitle() {
-    return memoryTitles().includes(chosenTitle) ? chosenTitle : memoryTitles()[0];
+  function paths() { return questionPaths[v2SelectedMedia().type]; }
+  function followUp() { return paths()[chosenPath]?.[1] ?? ''; }
+
+  function renderReflection() {
+    render();
+    const heading = document.querySelector('#reflection-prompt');
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView({block:'nearest'});
   }
 
   compose = function() {
     const total = state.v2Pool.filter(item => item.fit).length;
-    const evaluation = state.v2Correct === total ? '그 시절 제목을 모두 찾았어요.'
-      : state.v2Correct >= 4 ? '그 시절 제목을 잘 기억하고 계시네요.'
-      : state.v2Correct ? '그 시절 제목을 몇 개 찾았어요.' : '마음에 남는 제목을 골라 추억을 적어보세요.';
-    const title = activeTitle();
     const titles = memoryTitles();
+    const question = followUp();
     return shell(`<button class="back" data-action="back">← 이전 화면</button>
       <section class="journal">
-        <div class="score-slip"><strong>${state.score}점</strong><p>${total}개 중 ${state.v2Correct}개 정답<br>${evaluation}${!state.fragments.length ? '<br>그 시대의 추천 제목을 준비했어요.' : ''}</p></div>
-        <div class="journal-sheet">
-          <h2>이 ${v2SelectedMedia().type}의 추억과 떠오르는 사람을 써주세요</h2>
-          <div class="memory-heading"><span>${v2SelectedMedia().type}</span><strong>〈${title}〉</strong></div>
-          <div class="title-options" role="group" aria-label="${state.fragments.length ? '맞힌 제목' : '추천 제목'}">${titles.map((name,i)=>`<button type="button" class="chip" aria-pressed="${title===name}" data-memory-title="${i}">${name}</button>`).join('')}</div>
-          <fieldset class="recipient"><legend>누가 떠오르나요?</legend>
-            <div class="recipient-options">${['가족','친구','동반자'].map(person=>`<button type="button" aria-pressed="${person===recipient}" data-recipient="${person}">${person}</button>`).join('')}</div>
-          </fieldset>
-          <div class="writing-example"><strong>이렇게 시작해 보세요</strong><p id="memory-example">${escapeText(memoryExample(title))}</p></div>
-          <label for="memory-note">내가 쓰는 추억</label>
-          <textarea id="memory-note" rows="5" maxlength="300" placeholder="〈${title}〉 같이 ${v2SelectedMedia().type==='노래'?'들었던':'봤던'} 날 기억나?">${escapeText(memoryNote)}</textarea>
-          ${btn('내 추억을 카드에 담기 →','complete-card',false,!memoryNote.trim())}
+        <div class="score-slip"><strong>${state.score}점</strong><p>${total}개 중 ${state.v2Correct}개 정답</p></div>
+        <div class="journal-sheet reflection-sheet">
+          <h2>마음에 남는 제목을 골라보세요</h2>
+          <div class="title-options" role="group" aria-label="${state.fragments.length ? '맞힌 제목' : '그 시대 추천 제목'}">
+            ${titles.map((name,i)=>`<button type="button" class="chip" aria-pressed="${chosenTitle===name}" data-memory-title="${i}">${escapeText(name)}</button>`).join('')}
+          </div>
+          ${chosenTitle ? `<div class="reflection-question">
+            <p class="postcard-category">〈${escapeText(chosenTitle)}〉</p>
+            <h3 id="reflection-prompt" tabindex="-1">${question || '이 제목을 보니 뭐가 먼저 떠오르나요?'}</h3>
+            ${question ? `<details class="reflection-note" ${memoryNote ? 'open' : ''}>
+              <summary>한 줄 남기기</summary>
+              <label for="memory-note">떠오른 장면</label>
+              <textarea id="memory-note" rows="3" maxlength="140" placeholder="한 문장이면 충분해요.">${escapeText(memoryNote)}</textarea>
+            </details>
+            <div class="reflection-actions">
+              ${btn(memoryNote.trim() ? '내 한 줄 카드에 담기 →' : '떠올리고 넘어가기 →','complete-card')}
+              <button type="button" class="back" data-change-path>다른 질문 고르기</button>
+            </div>` : `<div class="scene-options reflection-options">${paths().map(([label],i)=>`
+              <button type="button" data-path="${i}">${label}</button>`).join('')}</div>`}
+          </div>` : ''}
         </div>
       </section>`);
   };
@@ -336,49 +383,82 @@
   const bindControls = bind;
   bind = function() {
     bindControls();
-    document.querySelectorAll('[data-recipient]').forEach(button => button.addEventListener('click', () => {
-      recipient = button.dataset.recipient;
-      document.querySelectorAll('[data-recipient]').forEach(option =>
+    document.querySelectorAll('[data-difficulty]').forEach(button => button.addEventListener('click', () => {
+      difficulty = Number(button.dataset.difficulty);
+      document.querySelectorAll('[data-difficulty]').forEach(option =>
         option.setAttribute('aria-pressed', String(option === button)));
     }));
     document.querySelectorAll('[data-memory-title]').forEach(button => button.addEventListener('click', () => {
-      chosenTitle = memoryTitles()[Number(button.dataset.memoryTitle)];
-      document.querySelector('.memory-heading strong').textContent = `〈${chosenTitle}〉`;
-      document.querySelector('#memory-example').textContent = memoryExample(chosenTitle);
-      document.querySelector('#memory-note').placeholder = `〈${chosenTitle}〉 같이 ${v2SelectedMedia().type==='노래'?'들었던':'봤던'} 날 기억나?`;
-      document.querySelectorAll('[data-memory-title]').forEach(option =>
-        option.setAttribute('aria-pressed', String(option === button)));
+      const title = memoryTitles()[Number(button.dataset.memoryTitle)];
+      if (title !== chosenTitle) {
+        resetReflection();
+        chosenTitle = title;
+      }
+      renderReflection();
     }));
+    document.querySelectorAll('[data-path]').forEach(button => button.addEventListener('click', () => {
+      chosenPath = Number(button.dataset.path);
+      renderReflection();
+    }));
+    document.querySelector('[data-change-path]')?.addEventListener('click', () => {
+      chosenPath = null;
+      memoryNote = '';
+      renderReflection();
+    });
     document.querySelector('#memory-note')?.addEventListener('input', event => {
       memoryNote = event.target.value;
-      document.querySelector('[data-action="complete-card"]').disabled = !memoryNote.trim();
+      document.querySelector('[data-action="complete-card"]').textContent =
+        memoryNote.trim() ? '내 한 줄 카드에 담기 →' : '떠올리고 넘어가기 →';
     });
   };
 
-  card = () => ({title:`〈${activeTitle()}〉`, text:memoryNote.trim()});
+  card = () => ({title:`〈${chosenTitle}〉`, question:followUp(), text:memoryNote.trim()});
 
   result = function() {
     const memory = card();
+    const source = photoByTopic[v2SelectedMedia().type];
     return shell(`<button class="back" data-action="back">← 이전 화면</button>
-      <section class="section-head"><h2>한 장의 추억이 되었어요</h2></section>
+      <section class="section-head"><h2>그 시절을 떠올리는 사진 한 장</h2></section>
       <div class="result-grid">
         <article class="memory-postcard">
-          <img class="postcard-photo" src="${postcardPhoto}" alt="따뜻한 햇살이 비치는 옛 동네 골목">
+          <img class="postcard-photo" src="${source}" alt="">
           <div class="postcard-writing">
-            <p class="postcard-category">${recipient ? recipient + '에게 · ' : ''}${state.era}</p>
-            <h3>${memory.title}</h3>
-            <p class="postcard-note">${escapeText(memory.text)}</p>
+            <p class="postcard-category">${v2SelectedMedia().type} · ${state.era}</p>
+            <h3>${escapeText(memory.title)}</h3>
+            <p class="postcard-caption">${escapeText(memory.question)}</p>
+            ${memory.text ? `<p class="postcard-note">${escapeText(memory.text)}</p>` : ''}
             <p class="postcard-signature">추억상회</p>
           </div>
         </article>
         <aside class="share-card"><div class="card-actions">
-          ${btn('이미지 카드 저장','save')}
-          ${btn('가족에게 보내기','share-family',true)}
-          ${btn('친구에게 보내기','share-friend',true)}
-          ${btn('다른 시절 만나기','restart',true)}
-        </div>${state.status ? `<p class="status" role="status">${escapeText(state.status)}</p>` : ''}</aside>
+          ${btn('사진 카드 저장','save')}
+          ${btn('함께 기억하기','share-memory',true)}
+          ${btn('다른 추억 떠올리기','another-memory',true)}
+          ${btn('새로 한 판 하기','restart',true)}
+        </div><p id="share-state" class="status" role="status">${escapeText(state.status)}</p>
+        <textarea id="share-copy" class="share-copy" readonly hidden aria-label="공유할 질문"></textarea></aside>
       </div>`);
   };
+
+  async function shareMemory() {
+    const memory = card();
+    const message = [`오늘 문득 ${memory.title} 생각이 났어.`, memory.question, memory.text].filter(Boolean).join('\n\n');
+    const status = document.querySelector('#share-state');
+    const fallback = document.querySelector('#share-copy');
+    if (navigator.share) {
+      try { await navigator.share({title:memory.title,text:message}); return; }
+      catch (error) { if (error.name === 'AbortError') return; }
+    }
+    try {
+      await navigator.clipboard.writeText(message);
+      status.textContent = '질문을 복사했어요. 대화창에 붙여 넣어 보내세요.';
+    } catch {
+      fallback.hidden = false;
+      fallback.value = message;
+      fallback.select();
+      status.textContent = '아래 질문을 복사해서 보내세요.';
+    }
+  }
 
   download = function() {
     const memory = card();
@@ -386,21 +466,23 @@
     const canvas = document.createElement('canvas');
     canvas.width = 900;
     const ctx = canvas.getContext('2d');
+    const questionFont = `700 32px ${titleFont}`;
     const noteFont = `32px ${titleFont}`;
-    ctx.font = noteFont;
-    const rows = [];
-    for (const paragraph of memory.text.split('\n')) {
-      let line = '';
-      for (const char of paragraph) {
-        if (ctx.measureText(line+char).width > 754) {
-          rows.push(line);
-          line = '';
+    function wraps(text,font) {
+      ctx.font = font;
+      return text.split('\n').flatMap(paragraph => {
+        const rows = [];
+        let line = '';
+        for (const char of paragraph) {
+          if (ctx.measureText(line+char).width > 754) { rows.push(line); line = ''; }
+          line += char;
         }
-        line += char;
-      }
-      rows.push(line);
+        return [...rows,line];
+      });
     }
-    canvas.height = 555 + rows.length*51;
+    const questions = wraps(memory.question,questionFont);
+    const notes = memory.text ? wraps(memory.text,noteFont) : [];
+    canvas.height = 554 + questions.length*47 + notes.length*51;
     ctx.fillStyle = '#fbf1dc';
     ctx.fillRect(0,0,900,canvas.height);
     ctx.strokeStyle = '#bca789';
@@ -415,18 +497,20 @@
     }
     ctx.fillStyle = '#80543f';
     ctx.font = `700 25px ${titleFont}`;
-    ctx.fillText(`${recipient ? recipient + '에게 · ' : ''}${state.era}`,70,354);
+    ctx.fillText(`${v2SelectedMedia().type} · ${state.era}`,70,354);
     ctx.fillStyle = '#352a24';
     ctx.font = `800 45px ${titleFont}`;
     ctx.fillText(memory.title,66,418,758);
+    ctx.font = questionFont;
+    questions.forEach((line,i)=>ctx.fillText(line,70,483+i*47));
     ctx.font = noteFont;
-    rows.forEach((line,i) => ctx.fillText(line,70,481+i*51));
+    notes.forEach((line,i)=>ctx.fillText(line,70,491+questions.length*47+i*51));
     ctx.fillStyle = '#80543f';
     ctx.font = `700 24px ${titleFont}`;
     ctx.fillText('추억상회',70,canvas.height-43);
     const link = document.createElement('a');
     link.href = canvas.toDataURL('image/png');
-    link.download = '추억상회-나의-추억.png';
+    link.download = '추억상회-사진카드.png';
     link.click();
   };
   render();
@@ -552,5 +636,42 @@
     .title-ticket.popped .balloon-title { animation:none; visibility:hidden; }
     .title-ticket.popped::after { animation:none; }
   }
+  .difficulty { margin:20px 0 0; padding:12px; border:1px solid var(--line); border-radius:14px; }
+  .difficulty legend { padding:0 7px; }
+  .difficulty-options,.scene-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .difficulty-options button,.scene-options button { padding:8px 5px; min-height:52px; border:1px solid #c3ac8c; border-radius:9px; background:#fff9ec; color:var(--ink); font-weight:750; }
+  .difficulty-options span { display:block; margin-top:3px; font-size:12px; font-weight:500; }
+  .difficulty-options [aria-pressed=true],.scene-options [aria-pressed=true] { background:#683e31; border-color:#683e31; color:#fffaf0; }
+  #game-impact { display:none; }
+  #game-impact.impact {
+    display:grid; place-items:center; position:absolute; z-index:6; inset:0; pointer-events:none;
+    color:#174732; background:#eefaf0dc; font-size:clamp(32px,8vw,62px); font-weight:900;
+    letter-spacing:-.045em; animation:impact-appear .24s ease-out both;
+  }
+  #game-impact.wrong { color:#862f28; background:#fff0e7ec; }
+  @keyframes impact-appear { from { opacity:0; transform:scale(.96); } to { opacity:1; transform:none; } }
+  @media(prefers-reduced-motion:reduce) { #game-impact.impact { animation:none; } }
+  .draft-postcard {
+    padding:10px; border:1px solid #c8af8d; margin:0 0 15px; background:#fff7e6;
+    box-shadow:0 7px 22px #41312317;
+  }
+  .draft-postcard[hidden],.draft-postcard[data-ready=false] .writing-example,.draft-postcard[data-ready=false] details { display:none; }
+  #draft-photo { display:block; height:132px; width:100%; object-fit:cover; background:#e1d2b8; }
+  .draft-postcard .writing-example { margin:8px 0; background:#fffaf37d; }
+  .draft-postcard details { padding:0 8px; }
+  .draft-postcard summary { cursor:pointer; padding:9px 0; color:var(--hero); font-weight:800; }
+  .draft-label { margin-top:8px; }
+  [data-paper="가족"] { background:#fbefd7; border-color:#c4a776; }
+  [data-paper="친구"] { background:#edf0dc; border-color:#adb493; }
+  [data-paper="동반자"] { background:#fae9e4; border-color:#d5ac9f; }
+  .postcard-caption { font-family:"Batang",serif; font-size:19px; color:#683e31; font-weight:700; margin-bottom:9px; }
+  .reflection-sheet h2 { font-size:clamp(25px,5.4vw,35px); margin-bottom:14px; }
+  .reflection-question { background:#f0e3c9; border-top:1px solid #c9a877; padding:clamp(14px,3vw,22px); margin-top:18px; }
+  .reflection-question h3 { margin:8px 0 16px; line-height:1.38; text-wrap:pretty; }
+  .reflection-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .reflection-note summary { cursor:pointer; color:var(--hero); font-weight:750; padding-block:9px; margin-bottom:7px; }
+  .reflection-note label { margin:12px 0 6px; }
+  .reflection-actions .back { margin:14px 0 0; padding:8px 0; }
+  .share-copy { width:100%; min-height:95px; font:inherit; margin-top:8px; }
 </style></body>
 </html>
